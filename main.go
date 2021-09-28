@@ -2,6 +2,7 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"net/url"
 	"os/exec"
 	"regexp"
@@ -99,68 +100,19 @@ func noop(dest url.URL) bool {
 	return false
 }
 
-// Rules to evaluate
-var rules = []BrowserRule{
-	// Personal domains
-	BrowserRule{
-		matcher: matchHostRegexp(
-			`.*\.iamthefij\.com$`,
-			`.*\.thefij\.rocks$`,
-			`.*\.thefij$`,
-		),
-		command: "firefox",
-	},
-	// Work domains
-	BrowserRule{
-		matcher: matchAny(
-			matchHostname(
-				"app.signalfx.com",
-				"lever.co",
-				"work.grubhub.com",
-				"y",
-				"yelp.rimeto.io",
-				"yelp.slack.com",
-				"yelplove.appspot.com",
-			),
-			matchHostRegexp(
-				`.*\.lifesize\.com$`,
-				`.*\.myworkday\.com$`,
-				`.*\.salesforce\.com$`,
-				`.*\.yelpcorp\.com$`,
-			),
-		),
-		command: "chromium-browser",
-	},
-	// Googly domains
-	BrowserRule{
-		matcher: matchAny(
-			matchHostname(
-				"google.com",
-				"youtube.com",
-			),
-			matchHostRegexp(
-				`.*\.google\.com$`,
-				`.*\.youtube\.com$`,
-			),
-		),
-		command: "chromium-browser",
-	},
-	// Default fallback browser
-	BrowserRule{
-		matcher: defaultBrowser,
-		command: "firefox",
-	},
-}
-
-func handleUrl(urlString string) error {
+func handleURL(urlString string) error {
 	dest, err := url.Parse(urlString)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to parse url: %s, %w", urlString, err)
 	}
 
 	var matched bool
-	for _, rule := range rules {
+	for _, rule := range rules() {
 		matched, err = rule.MaybeLaunch(*dest)
+		if err != nil {
+			return fmt.Errorf("failed launching browser: %w", err)
+		}
+
 		if matched {
 			break
 		}
@@ -174,7 +126,7 @@ func main() {
 	urls := flag.Args()
 
 	for _, urlString := range urls {
-		err := handleUrl(urlString)
+		err := handleURL(urlString)
 		if err != nil {
 			panic(err)
 		}
