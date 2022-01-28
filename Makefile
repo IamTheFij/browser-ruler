@@ -1,4 +1,3 @@
-# BIN = browser_ruler.py
 BIN = browser-ruler
 SCRIPT_INSTALL_PATH ?= $(HOME)/.local/bin
 DESKTOP_INSTALL_PATH ?= $(HOME)/.local/share/applications
@@ -8,7 +7,7 @@ default: test
 
 .PHONY: test
 test: $(BIN)
-	./$(BIN) https://duck.com/
+	./$(BIN) -config ./sample-config.hcl https://duck.com/
 
 $(BIN): *.go
 	go build .
