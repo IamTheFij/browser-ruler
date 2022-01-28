@@ -25,6 +25,7 @@ func rules() []BrowserRule {
 					"yelp.rimeto.io",
 					"yelp.slack.com",
 					"yelplove.appspot.com",
+					"yelp-shootie.appspot.com",
 				),
 				matchHostRegexp(
 					`.*\.lifesize\.com$`,
