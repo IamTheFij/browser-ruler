@@ -22,3 +22,7 @@ install: $(BIN)
 .PHONY: set-default
 set-default:
 	xdg-settings set default-web-browser browserRuler.desktop
+
+.PHONY: install-hooks
+install-hooks:
+	pre-commit install --install-hooks
