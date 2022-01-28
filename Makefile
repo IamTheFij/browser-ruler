@@ -8,7 +8,7 @@ default: test
 
 .PHONY: test
 test: $(BIN)
-	./$(BIN) https://duck.com/
+	./$(BIN) -config ./sample-config.hcl https://duck.com/
 
 $(BIN): *.go
 	go build .

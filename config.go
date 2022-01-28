@@ -1,129 +1,108 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+
+	"github.com/antonmedv/expr"
+	"github.com/hashicorp/hcl/v2/hclsimple"
 )
 
-// TODO: This is a total work in progress. It generally works execept it's ugly and regex strings aren't parsed correctly
+func fileExists(path string) bool {
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return false
+	}
+
+	return true
+}
 
 // Config is the full set of configuration required
 type Config struct {
-	DefaultBrowserCommand []string
-	Rules                 []BrowserRuleConfig
-}
-
-func (r *BrowserRule) UnmarshalJSON(data []byte) error {
-	var values struct {
-		command         string
-		args            []string
-		matchHostname   []string
-		matchHostRegexp []string
-		matchRegexp     []string
-	}
-	if err := json.Unmarshal(data, &values); err != nil {
-		return err
-	}
-
-	return nil
+	DefaultBrowserCommand []string            `hcl:"default_browser_cmd"`
+	Rules                 []BrowserRuleConfig `hcl:"rule,block"`
 }
 
 // BrowserRuleConfig represents a BrowserRule
 type BrowserRuleConfig struct {
-	BrowserCommand []string
-	Matchers       []MatcherConfig
+	Name           string   `hcl:"name,label"`
+	BrowserCommand []string `hcl:"browser_cmd"`
+	MatchExpr      string   `hcl:"match"`
 }
 
-// MatcherConfig represents a single MatchFunc
-type MatcherConfig struct {
-	Kind    string
-	Targets []string
+func MakeMatchFunc(rule string) MatchFunc {
+	return func(dest url.URL) bool {
+		env := map[string]interface{}{
+			"matchHostname":   matchHostname,
+			"matchHostRegexp": matchHostRegexp,
+			"matchRegexp":     matchRegexp,
+			"matchAny":        matchAny,
+			// Building custom matchers
+			"MatchFunc": func(foundMatch bool) MatchFunc {
+				return func(_ url.URL) bool {
+					return foundMatch
+				}
+			},
+			"hostname": dest.Hostname(),
+			"url":      dest.String(),
+		}
+		matchFunc, err := expr.Eval(rule, env)
+		if err != nil {
+			panic(err)
+		}
+
+		return matchFunc.(MatchFunc)(dest)
+	}
 }
 
-func parseConfig(jsonBytes []byte) (Config, error) {
-	var c Config
-	err := json.Unmarshal(jsonBytes, &c)
-	return c, err
-}
-
-// GetRules returns all rules parsed from a JSON string
-func GetRules(jsonBytes []byte) (rules []BrowserRule, err error) {
-	c, err := parseConfig(jsonBytes)
+func LoadConfig(path string) ([]BrowserRule, error) {
+	rules := []BrowserRule{}
+	var config Config
+	err := hclsimple.DecodeFile(path, nil, &config)
 	if err != nil {
-		return
+		return nil, err
 	}
 
-	for _, rule := range c.Rules {
-		if len(rule.BrowserCommand) < 1 {
-			err = fmt.Errorf("Must provide a browser command")
-			return
-		}
-		browserCommand := rule.BrowserCommand[0]
-		args := rule.BrowserCommand[1:]
-
-		matchers := []MatchFunc{}
-		for _, matcher := range rule.Matchers {
-			switch matcher.Kind {
-			case "matchHostname":
-				fmt.Println("Match hostname for ", matcher.Targets)
-				matchers = append(matchers, matchHostname(matcher.Targets...))
-			case "matchHostRegexp":
-				matchers = append(matchers, matchHostRegexp(matcher.Targets...))
-			case "matchRegexp":
-				matchers = append(matchers, matchRegexp(matcher.Targets...))
-			default:
-				err = fmt.Errorf("Unknown matcher kind %s", matcher.Kind)
-				return
-			}
-		}
-		var matcher MatchFunc
-		if len(matchers) == 1 {
-			matcher = matchers[0]
-		} else {
-			matcher = matchAny(matchers...)
-		}
-
-		rules = append(
-			rules,
-			BrowserRule{
-				matcher: matcher,
-				command: browserCommand,
-				args:    args,
-			},
-			BrowserRule{
-				matcher: defaultBrowser,
-				command: c.DefaultBrowserCommand[0],
-				args:    c.DefaultBrowserCommand[1:],
-			},
-		)
-
+	for _, rule := range config.Rules {
+		rules = append(rules, BrowserRule{
+			command: rule.BrowserCommand[0],
+			args:    rule.BrowserCommand[1:],
+			matcher: MakeMatchFunc(rule.MatchExpr),
+		})
 	}
 
-	return
+	// Add default browser rule to the end
+	rules = append(rules, BrowserRule{
+		command: config.DefaultBrowserCommand[0],
+		args:    config.DefaultBrowserCommand[1:],
+		matcher: defaultBrowser,
+	})
+
+	return rules, nil
 }
 
-func GetTestRules() ([]BrowserRule, error) {
-	jsonBytes := []byte(`{
-		"DefaultBrowserCommand": ["chromium-browser"],
-		"Rules": [
-			{
-				"BrowserCommand": ["firefox"],
-				"Matchers": [
-					{
-						"Kind": "matchHostname",
-						"Targets": [
-							"iamthefij.com"
-						]
-					},
-					{
-						"Kind": "matchHostRegexp",
-						"Targets": [
-							".*\.iamthefij\.com$",
-						]
-					}
-				]
-			}
-		]
-	}`)
-	return GetRules(jsonBytes)
+func DefaultConfigPath() (string, error) {
+	appName := "browser-ruler"
+
+	// Check XDG_CONFIG_HOME
+	dir, err := os.UserConfigDir()
+	if err == nil {
+		configPath := filepath.Join(dir, appName, "config.hcl")
+		if fileExists(configPath) {
+			return configPath, nil
+		}
+	}
+
+	dir, err = os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("Could not find a config dir or home dir to look for config file. Specify one with -config: %w", err)
+	}
+
+	configPath := filepath.Join(dir, "."+appName+".hcl")
+	if fileExists(configPath) {
+		return configPath, nil
+	}
+
+	return "", fmt.Errorf("no config file found in config dir or home dir")
 }
