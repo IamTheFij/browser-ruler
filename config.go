@@ -2,11 +2,9 @@ package main
 
 import (
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 
-	"github.com/antonmedv/expr"
 	"github.com/hashicorp/hcl/v2/hclsimple"
 )
 
@@ -31,41 +29,6 @@ type BrowserRuleConfig struct {
 	MatchExpr      string   `hcl:"match"`
 }
 
-func MakeMatchFunc(rule string) MatchFunc {
-	return func(dest url.URL) bool {
-		env := map[string]interface{}{
-			// Prebuilt match functions
-			"matchAny":        matchAny,
-			"matchHostRegexp": matchHostRegexp,
-			"matchHostname":   matchHostname,
-			"matchNever":      matchNever,
-			"matchRegexp":     matchRegexp,
-
-			// Helpers for building custom matchers
-			"MatchFunc": func(foundMatch bool) MatchFunc {
-				return func(_ url.URL) bool {
-					return foundMatch
-				}
-			},
-			"fullUrl":  dest.String(),
-			"hostname": dest.Hostname(),
-			"url":      dest,
-		}
-		matchFuncExpr, err := expr.Eval(rule, env)
-		if err != nil {
-			fmt.Printf("Error evaluating rule %s: %v", rule, err)
-			return false
-		}
-
-		matchFunc, ok := matchFuncExpr.(MatchFunc)
-		if !ok {
-			fmt.Printf("Error evaluating rule %s. Did not evaluate to a MatchFunc.", rule)
-			return false
-		}
-		return matchFunc(dest)
-	}
-}
-
 func LoadConfig(path string) ([]BrowserRule, error) {
 	rules := []BrowserRule{}
 	var config Config
@@ -75,11 +38,11 @@ func LoadConfig(path string) ([]BrowserRule, error) {
 	}
 
 	for _, rule := range config.Rules {
-		rules = append(rules, BrowserRule{
-			command: rule.BrowserCommand[0],
-			args:    rule.BrowserCommand[1:],
-			matcher: MakeMatchFunc(rule.MatchExpr),
-		})
+		rules = append(rules, NewBrowserRuleFromExpr(
+			rule.BrowserCommand[0],
+			rule.BrowserCommand[1:],
+			rule.MatchExpr,
+		))
 	}
 
 	// Add default browser rule to the end
