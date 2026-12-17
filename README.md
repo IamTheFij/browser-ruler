@@ -53,4 +53,33 @@ MatchFunc(bool) MatchFunc: constructs a match function from a bool value
 
 ## Installation
 
+### Linux
+
     make install set-default
+
+### macOS
+
+    make install-macos
+
+`install-macos` builds a `BrowserRuler.app` bundle (declares the `http` and
+`https` URL schemes) and installs it to `~/Applications` (override with
+`APP_INSTALL_PATH=/Applications`). macOS does not allow setting the default
+browser programmatically, so finish with one click:
+
+    make set-default-macos  # prints the instructions
+
+Open *System Settings → Desktop & Dock → Default web browser* and choose
+"Browser Ruler".
+
+On macOS the default config file location is
+`~/Library/Application Support/browser-ruler/config.hcl`. Browsers are
+launched via the `open` command, e.g.:
+
+```hcl
+default_browser_cmd = ["open", "-a", "Safari"]
+
+rule work {
+    browser_cmd = ["open", "-a", "Firefox"]
+    match = matchHostname("github.com")
+}
+```
