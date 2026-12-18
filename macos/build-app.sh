@@ -27,18 +27,80 @@ rm -rf "$APP_PATH"
 osacompile -o "$APP_PATH" "$SCRIPT_DIR/url-handler.applescript"
 cp "$BIN_PATH" "$APP_PATH/Contents/MacOS/browser-ruler"
 
-# Give the bundle a stable identity and keep it out of the Dock.
-set_or_add() {
-    "$PB" -c "Set $1 $2" "$PLIST" 2>/dev/null || "$PB" -c "Add $1 $2" "$PLIST"
-}
-set_or_add ":CFBundleIdentifier" "string com.iamthefij.browser-ruler"
-set_or_add ":CFBundleName" "string Browser Ruler"
-set_or_add ":LSUIElement" "bool true"
+# The applet runner's name can vary, so keep whatever osacompile chose.
+EXEC_NAME=$("$PB" -c "Print :CFBundleExecutable" "$PLIST")
 
-# Declare the http/https URL schemes so Launch Services routes web links here.
-"$PB" -c "Add :CFBundleURLTypes array" "$PLIST"
-"$PB" -c "Add :CFBundleURLTypes:0 dict" "$PLIST"
-"$PB" -c "Add :CFBundleURLTypes:0:CFBundleURLName string Browser Ruler URL Handler" "$PLIST"
-"$PB" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$PLIST"
-"$PB" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string http" "$PLIST"
-"$PB" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:1 string https" "$PLIST"
+# Write a complete Info.plist. Following Finicky's plist: the default browser
+# picker appears to want http/https URL schemes plus HTML document types and
+# the web browsing activity type, not just the schemes alone.
+cat > "$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>Browser Ruler</string>
+	<key>CFBundleExecutable</key>
+	<string>$EXEC_NAME</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.iamthefij.browser-ruler</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Browser Ruler</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>LSMinimumSystemVersion</key>
+	<string>10.13</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>Browser Ruler URL Handler</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>http</string>
+				<string>https</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>HTML Document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.html</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>XHTML Document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.xhtml</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>NSUserActivityTypeBrowsingWeb</string>
+	</array>
+</dict>
+</plist>
+EOF
