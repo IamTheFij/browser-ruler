@@ -35,10 +35,7 @@ ifeq ($(UNAME_S),Darwin)
 
 .PHONY: install-macos
 install-macos: $(BIN)
-	rm -rf "$(APP_INSTALL_PATH)/$(APP_NAME)"
-	mkdir -p "$(APP_INSTALL_PATH)/$(APP_NAME)/Contents/MacOS"
-	cp $(BIN) "$(APP_INSTALL_PATH)/$(APP_NAME)/Contents/MacOS/$(BIN)"
-	cp ./macos/Info.plist "$(APP_INSTALL_PATH)/$(APP_NAME)/Contents/Info.plist"
+	./macos/build-app.sh "$(CURDIR)/$(BIN)" "$(APP_INSTALL_PATH)/$(APP_NAME)"
 	$(LSREGISTER) -f "$(APP_INSTALL_PATH)/$(APP_NAME)"
 	@echo "Installed $(APP_NAME) to $(APP_INSTALL_PATH)"
 	@echo "Then choose it as your default browser in System Settings > Desktop & Dock."

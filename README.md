@@ -61,10 +61,16 @@ MatchFunc(bool) MatchFunc: constructs a match function from a bool value
 
     make install-macos
 
-`install-macos` builds a `BrowserRuler.app` bundle (declares the `http` and
-`https` URL schemes) and installs it to `~/Applications` (override with
-`APP_INSTALL_PATH=/Applications`). macOS does not allow setting the default
-browser programmatically, so finish with one click:
+`install-macos` builds a `BrowserRuler.app` bundle and installs it to
+`~/Applications` (override with `APP_INSTALL_PATH=/Applications`). macOS
+delivers links to apps as Apple Events rather than command-line arguments,
+so the bundle's executable is a tiny AppleScript applet (compiled at install
+time with `osacompile`, part of macOS itself) whose `open location` handler
+forwards the URL to the Go binary sitting next to it in `Contents/MacOS`.
+The bundle declares the `http` and `https` URL schemes.
+
+macOS does not allow setting the default browser programmatically, so finish
+with one click:
 
     make set-default-macos  # prints the instructions
 
