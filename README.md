@@ -76,10 +76,22 @@ On macOS the default config file location is
 launched via the `open` command, e.g.:
 
 ```hcl
-default_browser_cmd = ["open", "-a", "Safari"]
+default_browser_cmd = ["open", "-n", "-a", "Safari"]
 
 rule work {
-    browser_cmd = ["open", "-a", "Firefox"]
-    match = matchHostname("github.com")
+    browser_cmd = ["open", "-n", "-a", "Firefox"]
+    match = "matchHostname('github.com')"
+}
+
+rule chrome {
+    browser_cmd = [
+        "open",
+        "-n",
+        "-a",
+        "Google Chrome",
+        "--args",
+        "--profile-directory=Default"
+    ]
+    match = "matchHostname('google.com')"
 }
 ```
