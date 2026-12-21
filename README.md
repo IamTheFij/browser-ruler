@@ -1,6 +1,6 @@
 # browser-ruler
 
-A small program that allows writing rules to determine which browser to lauch based on the URL
+A small program that allows writing rules to determine which browser to launch based on the URL
 
 Tested on an Ubuntu and Pop_OS! system but should work on anything that supports xdg
 
@@ -78,13 +78,13 @@ MatchFunc(bool) MatchFunc
 MatchNever MatchFunc
 ```
 
-If you want more flexibility, you can write your own using the [`expr`](https://github.com/antonmedv/expr) language. Generally, this language gives you the power to write an expression that evaluates to a boolean using exposed variables. Additonally, a helper exists to convert a `bool` value into a `MatchFunc`. For example:
+If you want more flexibility, you can write your own using the [`expr`](https://github.com/antonmedv/expr) language. Generally, this language gives you the power to write an expression that evaluates to a boolean using exposed variables. Additionally, a helper exists to convert a `bool` value into a `MatchFunc`. For example:
 
 ```
 MatchFunc(Hostname endsWith "google.com")
 ```
 
-The following variables are avaiable for building custom match expressions.
+The following variables are available for building custom match expressions.
 
 ```
 Hostname: the requested URL hostname
