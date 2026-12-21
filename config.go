@@ -13,11 +13,10 @@ import (
 )
 
 func fileExists(path string) bool {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return false
-	}
-
-	return true
+	_, err := os.Stat(path)
+	// Only a successful stat counts as "exists"; other errors (e.g.
+	// permissions) mean we cannot confirm the file and should not claim it.
+	return err == nil
 }
 
 // Config is the full set of configuration required
@@ -150,7 +149,7 @@ func LoadConfig(path string) ([]BrowserRule, error) {
 	var config Config
 	err := hclsimple.DecodeFile(path, nil, &config)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("could not read config at %s: %w", path, err)
 	}
 
 	compileErrors := []error{fmt.Errorf("failed to load config at %s", path)}

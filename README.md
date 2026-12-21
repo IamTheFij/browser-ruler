@@ -21,6 +21,21 @@ rule [label] {
 
 To see some detailed samples, check out `sample-config.hcl`.
 
+### URL arguments
+
+For each matched URL, browser-ruler runs `browser_cmd` with the URL appended
+as the final argument, preceded by `--` as an argument separator, e.g.:
+
+```
+firefox -- https://example.com
+```
+
+Most browsers accept `--` (or ignore it), but this is not universal: if the
+program you configure does not handle `--`, it will likely receive it as a
+literal argument and misbehave. In that case, point `browser_cmd` at a small
+wrapper script that strips it, or pick a different invocation for that
+browser.
+
 ## Tests
 
 Run `go test ./...`. The suite has no external dependencies or fixtures:
@@ -31,9 +46,9 @@ Run `go test ./...`. The suite has no external dependencies or fixtures:
   shell scripts that log their arguments, so no real browser is launched.
 - `system_test.go` — end-to-end tests that build the binary and exercise the
   real CLI (flags, config discovery, routing).
-- `known_bugs_test.go` — tests that encode desired behavior for known bugs
-  and intentionally fail until those bugs are fixed. Each one references the
-  bug it describes; they double as the fix specification.
+- `known_bugs_test.go` — regression guards for bugs found during code review.
+  Each test references the bug or behavior it covers (tracked in the project
+  issue tracker).
 
 ### Writing a MatchFunc
 

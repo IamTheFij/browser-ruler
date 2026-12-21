@@ -9,7 +9,7 @@ import (
 )
 
 // MatchFunc is a signature for a function to match a URL
-type MatchFunc = func(url.URL) bool
+type MatchFunc func(url.URL) bool
 
 // A BrowserRule is a rule that will launch a browser, if matched
 type BrowserRule struct {

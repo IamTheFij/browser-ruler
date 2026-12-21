@@ -2,7 +2,11 @@ default_browser_cmd = ["firefox"]
 
 # The rule label doesn't matter
 rule "Flatpak Chromium" {
-  # Command and args, like with default
+  # Command and args, like with default. Note that the matched URL is
+  # appended to this command as the final argument, preceded by "--" as an
+  # argument separator (e.g. flatpak run org.chromium.Chromium -- <url>).
+  # Most browsers accept "--", but if the program you use does not, point
+  # this at a wrapper script that strips it.
   browser_cmd = ["flatpak", "run", "org.chromium.Chromium"]
   # match evaluates an expr that should result in a MatchFunc where the signature
   # is MatchFunc = func(url.URL) bool
