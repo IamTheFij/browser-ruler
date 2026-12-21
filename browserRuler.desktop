@@ -2,6 +2,7 @@
 Name=Browser Ruler
 Comment=Automatically opens urls in a particular browser
 Exec={SCRIPT} %U
+Icon=browserRuler
 Terminal=false
 Type=Application
 MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;

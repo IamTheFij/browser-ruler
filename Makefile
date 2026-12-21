@@ -1,6 +1,8 @@
 BIN = browser-ruler
 SCRIPT_INSTALL_PATH ?= $(HOME)/.local/bin
 DESKTOP_INSTALL_PATH ?= $(HOME)/.local/share/applications
+ICON_INSTALL_PATH ?= $(HOME)/.local/share/icons/hicolor
+ICON_SIZES = 48 64 128 256 512
 APP_NAME = BrowserRuler.app
 APP_INSTALL_PATH ?= $(HOME)/Applications
 LSREGISTER = /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
@@ -22,6 +24,11 @@ install: $(BIN)
 	mkdir -p "$(DESKTOP_INSTALL_PATH)"
 	cp $(BIN) "$(SCRIPT_INSTALL_PATH)/$(BIN)"
 	sed "s|{SCRIPT}|$(SCRIPT_INSTALL_PATH)/$(BIN)|" ./browserRuler.desktop > "$(DESKTOP_INSTALL_PATH)/browserRuler.desktop"
+	for size in $(ICON_SIZES); do \
+		dir="$(ICON_INSTALL_PATH)/$$size"x$$size/apps; \
+		mkdir -p "$$dir"; \
+		cp ./linux/icons/$$size.png "$$dir/browserRuler.png"; \
+	done
 
 .PHONY: set-default
 set-default:
