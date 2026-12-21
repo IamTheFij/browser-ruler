@@ -137,6 +137,10 @@ func TestMakeMatchFunc(t *testing.T) {
 		{"MatchFunc wrapper with expr boolean", `MatchFunc(Hostname == "instagram.com")`, "https://instagram.com", true},
 		{"MatchAny combination", "MatchAny(MatchHostname('a.com'), MatchFunc(Hostname == 'b.com'))", "https://b.com", true},
 		{"url struct is exposed", `MatchFunc(URL.Path == "/private")`, "https://example.com/private", true},
+		{"url query is exposed", `MatchFunc(URL.RawQuery == "q=1")`, "https://example.com/x?q=1", true},
+		{"url fragment is exposed", `MatchFunc(URL.Fragment == "top")`, "https://example.com/x#top", true},
+		{"url methods are callable", `MatchFunc(URL.Hostname() == "example.com")`, "https://www.example.com", false},
+		{"url methods are callable, positive", `MatchFunc(URL.Hostname() == "example.com")`, "https://example.com", true},
 		{"FullUrl is exposed", `MatchFunc(FullUrl startsWith "https://")`, "https://example.com", true},
 	}
 

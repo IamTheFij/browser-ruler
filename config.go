@@ -40,7 +40,7 @@ type BrowserRuleConfig struct {
 type MatchEnv struct {
 	FullUrl  string
 	Hostname string
-	URL      url.URL
+	URL      *url.URL
 }
 
 // MatchNever returns a MatchFunc that never matches.
@@ -148,7 +148,7 @@ func MakeMatchFunc(matchExpr string) (MatchFunc, error) {
 		matchFuncExpr, err := expr.Run(program, MatchEnv{
 			FullUrl:  dest.String(),
 			Hostname: dest.Hostname(),
-			URL:      dest,
+			URL:      &dest,
 		})
 		if err != nil {
 			fmt.Printf("Error evaluating rule %s: %v", matchExpr, err)

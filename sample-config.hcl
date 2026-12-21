@@ -24,7 +24,9 @@ rule "Flatpak Chromium" {
   # For writing custom rules using expr, you can use the following variables:
   #   Hostname: the URL hostname
   #   FullUrl: the full string of the URL
-  #   URL: the Go url.URL struct that is being called
+  #   URL: a pointer to the Go url.URL struct that is being called. Its
+  #        fields (Path, RawQuery, Fragment, Scheme, Host, ...) and methods
+  #        (Hostname(), ...) are accessible, e.g. URL.Path == "/private"
   #
   # When using those, you can turn them into a MatchFunc using
   #   MatchFunc(bool) MatchFunc

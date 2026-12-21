@@ -89,7 +89,9 @@ The following variables are avaiable for building custom match expressions.
 ```
 Hostname: the requested URL hostname
 FullUrl: the full string of the requested URL
-URL: the Go url.URL struct requested URL
+URL: a pointer to the Go url.URL struct of the requested URL. Fields
+(Path, RawQuery, Fragment, Scheme, Host, ...) and methods (Hostname(), ...)
+are accessible through it.
 MatchFunc(bool) MatchFunc: constructs a match function from a bool value
 ```
 
