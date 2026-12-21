@@ -163,9 +163,10 @@ rule broken {
 	}
 }
 
-// Known bug 5: a URL without a scheme (e.g. "example.com") parses into an
-// empty hostname, matches nothing, and silently exits 0. Expected: an error
-// so the user learns their input was not handled.
+// Known bug 5 (fixed): a URL without a scheme or hostname (e.g.
+// "example.com") used to parse into an empty hostname, match nothing, and
+// silently exit 0. handleURL now rejects it with a descriptive error; this
+// test guards the fix.
 func TestKnownBug_SchemelessURLRejected(t *testing.T) {
 	script, log := fakeBrowser(t, "browser")
 
@@ -179,20 +180,23 @@ default_browser_cmd = [%q]
 		t.Fatalf("LoadConfig failed: %v", err)
 	}
 
-	err = callSafely(func() error {
-		return handleURL(rules, "example.com")
-	})
-	if err != nil {
-		// Good: schemeless input is rejected.
-		return
+	for _, urlString := range []string{
+		"example.com",
+		"example.com/path?q=1",
+		"/just-a-path",
+		"",
+	} {
+		err := callSafely(func() error {
+			return handleURL(rules, urlString)
+		})
+		if err == nil {
+			t.Errorf("expected an error for schemeless url %q, got nil", urlString)
+		}
 	}
-	// It did not error; either reject it or at least open it deterministically.
-	// Currently it silently does nothing (empty hostname, default rule may or
-	// may not fire depending on config), which is the bug.
+
 	if got := readLoggedURLs(t, log); got != nil {
-		t.Logf("schemeless URL opened %v; acceptable only if consistent", got)
+		t.Errorf("browser should not have been invoked for schemeless urls, got %v", got)
 	}
-	t.Error("known bug: handleURL should error (or handle explicitly) schemeless URLs like \"example.com\"")
 }
 
 // Known bug 6 (minor, not covered by an automated test here): main prints

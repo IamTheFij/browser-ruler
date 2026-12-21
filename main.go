@@ -51,6 +51,13 @@ func handleURL(browserRules []BrowserRule, urlString string) error {
 		return fmt.Errorf("failed to parse url: %s, %w", urlString, err)
 	}
 
+	// url.Parse is lenient: "example.com" parses fine but has no scheme or
+	// hostname, which would match nothing and silently do nothing. Reject it
+	// so the user learns their input was not handled.
+	if dest.Scheme == "" || dest.Hostname() == "" {
+		return fmt.Errorf("url %q has no scheme or hostname", urlString)
+	}
+
 	var matched bool
 	for _, rule := range browserRules {
 		matched, err = rule.MaybeLaunch(*dest)
