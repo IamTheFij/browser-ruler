@@ -131,6 +131,8 @@ func TestMakeMatchFunc(t *testing.T) {
 	}{
 		{"helper function", "MatchHostname('github.com')", "https://github.com/x", true},
 		{"helper function no match", "MatchHostname('github.com')", "https://example.com", false},
+		{"MatchSubdomains helper", "MatchSubdomains('example.com')", "https://www.example.com", true},
+		{"MatchSubdomains excludes bare domain", "MatchSubdomains('example.com')", "https://example.com", false},
 		{"MatchNever identifier", "MatchNever", "https://example.com", false},
 		{"MatchFunc wrapper with expr boolean", `MatchFunc(Hostname == "instagram.com")`, "https://instagram.com", true},
 		{"MatchAny combination", "MatchAny(MatchHostname('a.com'), MatchFunc(Hostname == 'b.com'))", "https://b.com", true},

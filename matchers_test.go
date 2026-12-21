@@ -45,6 +45,55 @@ func TestMatchHostname(t *testing.T) {
 	}
 }
 
+func TestMatchSubdomains(t *testing.T) {
+	tests := []struct {
+		name    string
+		domains []string
+		rawURL  string
+		want    bool
+	}{
+		{"subdomain matches", []string{"example.com"}, "https://www.example.com", true},
+		{"deep subdomain matches", []string{"example.com"}, "https://a.b.c.example.com", true},
+		{"multiple domains", []string{"example.com", "test.org"}, "https://mail.test.org", true},
+		{"bare domain does not match", []string{"example.com"}, "https://example.com", false},
+		{"unrelated domain does not match", []string{"example.com"}, "https://example.org", false},
+		{"suffix without dot does not match", []string{"example.com"}, "https://notexample.com", false},
+		{"hostname equal to parent suffix does not match", []string{"www.example.com"}, "https://example.com", false},
+		{"port is ignored", []string{"example.com"}, "https://www.example.com:8443/x", true},
+		{"no domains never matches", []string{}, "https://www.example.com", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := (MatchEnv{}).MatchSubdomains(tt.domains...)
+			if got := f(parseURL(t, tt.rawURL)); got != tt.want {
+				t.Errorf("MatchSubdomains(%v)(%q) = %v, want %v", tt.domains, tt.rawURL, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMatchSubdomainsInclusivePattern(t *testing.T) {
+	// The documented pattern for including the bare domain: combine
+	// MatchSubdomains with MatchHostname.
+	f := (MatchEnv{}).MatchAny(
+		(MatchEnv{}).MatchSubdomains("example.com"),
+		(MatchEnv{}).MatchHostname("example.com"),
+	)
+	for _, rawURL := range []string{
+		"https://example.com",
+		"https://www.example.com",
+		"https://a.b.example.com",
+	} {
+		if !f(parseURL(t, rawURL)) {
+			t.Errorf("inclusive pattern should match %q", rawURL)
+		}
+	}
+	if f(parseURL(t, "https://notexample.com")) {
+		t.Error("inclusive pattern should not match notexample.com")
+	}
+}
+
 func TestMatchHostRegexp(t *testing.T) {
 	tests := []struct {
 		name     string

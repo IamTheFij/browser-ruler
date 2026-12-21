@@ -13,6 +13,7 @@ rule "Flatpak Chromium" {
   # There are several functions provided that contain common rules and help construct this.
   # provided are:
   #   MatchHostname(...string) MatchFunc
+  #   MatchSubdomains(...string) MatchFunc
   #   MatchHostRegexp(...string) MatchFunc
   #   MatchRegexp(...string) MatchFunc
   #   MatchAny(...MatchFunc) MatchFunc

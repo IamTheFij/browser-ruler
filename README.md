@@ -63,6 +63,9 @@ The `match` expression in the config should be a `MatchFunc`. This can done by u
 ```go
 // accepts any number of hostnames and returns a match function that matches the hostname against any of them
 MatchHostname(...string) MatchFunc
+// accepts any number of domains and returns a match function that matches any subdomain of them
+// (the bare domains themselves do not match; combine with MatchHostname to include them)
+MatchSubdomains(...string) MatchFunc
 // accepts any number of regexps and returns a match function that matches the hostname against any of them
 MatchHostRegexp(...string) MatchFunc
 // accepts any number of regexps and returns a match function that matches the full url string against any of them

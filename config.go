@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/antonmedv/expr"
 	"github.com/hashicorp/hcl/v2/hclsimple"
@@ -53,6 +54,25 @@ func (MatchEnv) MatchHostname(hostnames ...string) MatchFunc {
 	return func(dest url.URL) bool {
 		for _, host := range hostnames {
 			if host == dest.Hostname() {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// MatchSubdomains returns a MatchFunc that matches any subdomain of any of
+// the given domains, e.g. MatchSubdomains("example.com") matches
+// "www.example.com" and "a.b.example.com". The bare domains themselves do
+// not match; to include them, combine with MatchHostname, e.g.
+// MatchAny(MatchSubdomains("example.com"), MatchHostname("example.com")).
+func (MatchEnv) MatchSubdomains(domains ...string) MatchFunc {
+	return func(dest url.URL) bool {
+		host := dest.Hostname()
+		for _, domain := range domains {
+			// The leading dot ensures "notexample.com" does not match
+			// "example.com", and that the bare domain itself does not.
+			if strings.HasSuffix(host, "."+domain) {
 				return true
 			}
 		}
