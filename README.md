@@ -21,6 +21,20 @@ rule [label] {
 
 To see some detailed samples, check out `sample-config.hcl`.
 
+## Tests
+
+Run `go test ./...`. The suite has no external dependencies or fixtures:
+
+- `matchers_test.go`, `config_test.go` — unit tests for the match functions
+  and config loading.
+- `handleurl_test.go` — integration tests for `handleURL` using fake browser
+  shell scripts that log their arguments, so no real browser is launched.
+- `system_test.go` — end-to-end tests that build the binary and exercise the
+  real CLI (flags, config discovery, routing).
+- `known_bugs_test.go` — tests that encode desired behavior for known bugs
+  and intentionally fail until those bugs are fixed. Each one references the
+  bug it describes; they double as the fix specification.
+
 ### Writing a MatchFunc
 
 The `match` expression in the config should be a `MatchFunc`. This can done by using any of the helper methods available:

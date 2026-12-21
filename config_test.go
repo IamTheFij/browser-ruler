@@ -1,0 +1,243 @@
+package main
+
+import (
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// writeTempFile writes content to a uniquely named file in a temp dir and
+// returns its path. The file is removed when the test completes.
+func writeTempFile(t *testing.T, dir, name, content string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("failed to write %s: %v", path, err)
+	}
+	return path
+}
+
+func TestLoadConfig(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := writeTempFile(t, dir, "config.hcl", `
+default_browser_cmd = ["firefox"]
+
+rule work {
+  browser_cmd = ["flatpak", "run", "org.chromium.Chromium"]
+  match = "matchHostname('github.com')"
+}
+
+rule never {
+  browser_cmd = ["chromium-browser"]
+  match = "matchNever"
+}
+`)
+
+	rules, err := LoadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("LoadConfig failed: %v", err)
+	}
+
+	// Two rules plus the appended default-browser rule.
+	if len(rules) != 3 {
+		t.Fatalf("expected 3 rules (2 + default), got %d", len(rules))
+	}
+
+	work := rules[0]
+	if work.command != "flatpak" {
+		t.Errorf("work rule command = %q, want %q", work.command, "flatpak")
+	}
+	if got, want := work.args, []string{"run", "org.chromium.Chromium"}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("work rule args = %v, want %v", got, want)
+	}
+	if !work.IsMatched(parseURL(t, "https://github.com/x")) {
+		t.Error("work rule should match github.com")
+	}
+	if work.IsMatched(parseURL(t, "https://example.com")) {
+		t.Error("work rule should not match example.com")
+	}
+
+	never := rules[1]
+	if never.IsMatched(parseURL(t, "https://example.com")) {
+		t.Error("never rule should never match")
+	}
+
+	def := rules[2]
+	if def.command != "firefox" || len(def.args) != 0 {
+		t.Errorf("default rule = command %q args %v, want firefox with no args", def.command, def.args)
+	}
+	if !def.IsMatched(parseURL(t, "https://example.com")) {
+		t.Error("default rule should always match")
+	}
+}
+
+func TestLoadConfigCommandSplitting(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := writeTempFile(t, dir, "config.hcl", `
+default_browser_cmd = ["open", "-n", "-a", "Safari"]
+
+rule chrome {
+  browser_cmd = ["open", "-n", "-a", "Google Chrome", "--args", "--profile-directory=Default"]
+  match = "matchHostname('google.com')"
+}
+`)
+
+	rules, err := LoadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("LoadConfig failed: %v", err)
+	}
+	if len(rules) != 2 {
+		t.Fatalf("expected 2 rules, got %d", len(rules))
+	}
+
+	got := append([]string{rules[0].command}, rules[0].args...)
+	want := []string{"open", "-n", "-a", "Google Chrome", "--args", "--profile-directory=Default"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("chrome command split = %v, want %v", got, want)
+	}
+
+	got = append([]string{rules[1].command}, rules[1].args...)
+	want = []string{"open", "-n", "-a", "Safari"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("default command split = %v, want %v", got, want)
+	}
+}
+
+func TestLoadConfigMissingFile(t *testing.T) {
+	_, err := LoadConfig(filepath.Join(t.TempDir(), "does-not-exist.hcl"))
+	if err == nil {
+		t.Error("expected error loading a nonexistent config file, got nil")
+	}
+}
+
+func TestLoadConfigInvalidHCL(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := writeTempFile(t, dir, "config.hcl", "this is not valid hcl {{{")
+
+	_, err := LoadConfig(cfgPath)
+	if err == nil {
+		t.Error("expected error loading invalid HCL, got nil")
+	}
+}
+
+func TestMakeMatchFunc(t *testing.T) {
+	tests := []struct {
+		name   string
+		expr   string
+		rawURL string
+		want   bool
+	}{
+		{"helper function", "matchHostname('github.com')", "https://github.com/x", true},
+		{"helper function no match", "matchHostname('github.com')", "https://example.com", false},
+		{"matchNever identifier", "matchNever", "https://example.com", false},
+		{"MatchFunc wrapper with expr boolean", `MatchFunc(hostname == "instagram.com")`, "https://instagram.com", true},
+		{"matchAny combination", "matchAny(matchHostname('a.com'), MatchFunc(hostname == 'b.com'))", "https://b.com", true},
+		{"url struct is exposed", `MatchFunc(url.Path == "/private")`, "https://example.com/private", true},
+		{"fullUrl is exposed", `MatchFunc(fullUrl startsWith "https://")`, "https://example.com", true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := MakeMatchFunc(tt.expr)
+			if got := f(parseURL(t, tt.rawURL)); got != tt.want {
+				t.Errorf("MakeMatchFunc(%q)(%q) = %v, want %v", tt.expr, tt.rawURL, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMakeMatchFuncInvalidExpr(t *testing.T) {
+	// Current contract: a broken expression is reported on stdout and the
+	// rule silently evaluates to false. This test pins that contract so the
+	// behavior is a conscious decision if it ever changes (see
+	// known_bugs_test.go for the proposal to fail at load time instead).
+	f := MakeMatchFunc("this is ((( not valid")
+	if f(parseURL(t, "https://example.com")) {
+		t.Error("invalid expression should evaluate to false")
+	}
+}
+
+func TestFileExists(t *testing.T) {
+	dir := t.TempDir()
+	path := writeTempFile(t, dir, "exists", "x")
+
+	if !fileExists(path) {
+		t.Errorf("fileExists(%q) = false, want true", path)
+	}
+	if fileExists(filepath.Join(dir, "missing")) {
+		t.Errorf("fileExists on missing file = true, want false")
+	}
+}
+
+// The DefaultConfigPath tests below manipulate $XDG_CONFIG_HOME and $HOME.
+// They restore the previous values after the test rather than using
+// t.Setenv, which requires a newer go directive than this module declares.
+func withEnv(t *testing.T, key, value string) {
+	t.Helper()
+	prev, had := os.LookupEnv(key)
+	if err := os.Setenv(key, value); err != nil {
+		t.Fatalf("failed to set %s: %v", key, err)
+	}
+	t.Cleanup(func() {
+		if had {
+			os.Setenv(key, prev)
+		} else {
+			os.Unsetenv(key)
+		}
+	})
+}
+
+func TestDefaultConfigPathXDG(t *testing.T) {
+	// os.UserConfigDir honors $XDG_CONFIG_HOME on Linux.
+	xdg := t.TempDir()
+	withEnv(t, "XDG_CONFIG_HOME", xdg)
+	withEnv(t, "HOME", t.TempDir())
+
+	dir := filepath.Join(xdg, "browser-ruler")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := writeTempFile(t, dir, "config.hcl", `default_browser_cmd = ["firefox"]`)
+
+	got, err := DefaultConfigPath()
+	if err != nil {
+		t.Fatalf("DefaultConfigPath failed: %v", err)
+	}
+	if got != cfgPath {
+		t.Errorf("DefaultConfigPath = %q, want %q", got, cfgPath)
+	}
+}
+
+func TestDefaultConfigPathHomeFallback(t *testing.T) {
+	home := t.TempDir()
+	xdg := t.TempDir() // empty: no XDG config present
+	withEnv(t, "XDG_CONFIG_HOME", xdg)
+	withEnv(t, "HOME", home)
+
+	cfgPath := writeTempFile(t, home, ".browser-ruler.hcl", `default_browser_cmd = ["firefox"]`)
+
+	got, err := DefaultConfigPath()
+	if err != nil {
+		t.Fatalf("DefaultConfigPath failed: %v", err)
+	}
+	if got != cfgPath {
+		t.Errorf("DefaultConfigPath = %q, want %q", got, cfgPath)
+	}
+}
+
+func TestDefaultConfigPathNoneFound(t *testing.T) {
+	xdg := t.TempDir()
+	home := t.TempDir()
+	withEnv(t, "XDG_CONFIG_HOME", xdg)
+	withEnv(t, "HOME", home)
+
+	_, err := DefaultConfigPath()
+	if err == nil {
+		t.Error("expected error when no config file exists, got nil")
+	}
+}
+
+// compile-time check that the MatchFunc alias still has the expected shape.
+var _ MatchFunc = func(u url.URL) bool { return true }
