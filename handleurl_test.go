@@ -167,6 +167,70 @@ default_browser_cmd = [%q]
 	}
 }
 
+// url.Parse is lenient: "example.com" parses fine but has no scheme or
+// hostname, which would match nothing and silently do nothing. handleURL
+// must reject such input with an error.
+func TestHandleURLRejectsSchemelessURLs(t *testing.T) {
+	script, log := fakeBrowser(t, "browser")
+
+	dir := t.TempDir()
+	cfgPath := writeTempFile(t, dir, "config.hcl", fmt.Sprintf(`
+default_browser_cmd = [%q]
+`, script))
+
+	rules, err := LoadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("LoadConfig failed: %v", err)
+	}
+
+	for _, urlString := range []string{
+		"example.com",
+		"example.com/path?q=1",
+		"/just-a-path",
+		"",
+	} {
+		if err := handleURL(rules, urlString); err == nil {
+			t.Errorf("expected an error for schemeless url %q, got nil", urlString)
+		}
+	}
+
+	if got := readLoggedURLs(t, log); got != nil {
+		t.Errorf("browser should not have been invoked for schemeless urls, got %v", got)
+	}
+}
+
+// Launch appends the URL to the rule's args; a plain append could write into
+// spare capacity shared with the original command slice, so Launch clones
+// first. Construct args aliasing a larger backing array (the exact situation
+// that makes append destructive) and verify nothing outside the visible
+// slice changes.
+func TestLaunchDoesNotMutateRuleArgs(t *testing.T) {
+	backing := make([]string, 0, 4)
+	backing = append(backing, "true", "--new-window")
+	full := backing[:cap(backing)] // observe the whole backing array
+	before := fmt.Sprint(full)     // [true --new-window  ]
+
+	rule := BrowserRule{
+		command: "true",
+		args:    backing[1:], // len 1, cap 3: append writes into backing
+		matcher: defaultBrowser,
+	}
+
+	// Launch twice (as multiple URLs would) to expose aliasing.
+	for i := 0; i < 2; i++ {
+		if err := rule.Launch(parseURL(t, "https://example.com/x")); err != nil {
+			t.Fatalf("Launch failed: %v", err)
+		}
+	}
+
+	if after := fmt.Sprint(full); after != before {
+		t.Errorf("Launch mutated the shared backing array: %q -> %q", before, after)
+	}
+	if after := fmt.Sprint(rule.args); after != "[--new-window]" {
+		t.Errorf("rule.args itself changed: %s", after)
+	}
+}
+
 func TestHandleURLMultipleURLs(t *testing.T) {
 	workScript, workLog := fakeBrowser(t, "work")
 	defaultScript, defaultLog := fakeBrowser(t, "default")

@@ -5,8 +5,21 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+// callSafely runs fn, converting a panic into an error so that an
+// unexpectedly panicking code path is reported as a test failure with a
+// readable message instead of taking down the whole test binary.
+func callSafely(fn func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panicked: %v", r)
+		}
+	}()
+	return fn()
+}
 
 // writeTempFile writes content to a uniquely named file in a temp dir and
 // returns its path. The file is removed when the test completes.
@@ -122,6 +135,79 @@ func TestLoadConfigInvalidHCL(t *testing.T) {
 	}
 }
 
+// An empty browser_cmd (or default_browser_cmd) must produce a descriptive
+// error, not an index-out-of-range panic.
+func TestLoadConfigEmptyBrowserCommand(t *testing.T) {
+	tests := []struct {
+		name   string
+		config string
+	}{
+		{
+			name: "empty rule browser_cmd",
+			config: `
+default_browser_cmd = ["firefox"]
+
+rule empty {
+  browser_cmd = []
+  match = "MatchHostname('example.com')"
+}
+`,
+		},
+		{
+			name:   "empty default_browser_cmd",
+			config: "default_browser_cmd = []\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			cfgPath := writeTempFile(t, dir, "config.hcl", tt.config)
+
+			err := callSafely(func() error {
+				_, err := LoadConfig(cfgPath)
+				return err
+			})
+			switch {
+			case err == nil:
+				t.Error("expected a descriptive error for empty browser command, got nil")
+			case strings.Contains(err.Error(), "panic"):
+				t.Errorf("expected a descriptive error, got panic: %v", err)
+			}
+		})
+	}
+}
+
+// A rule with an invalid match expression must be rejected at load time with
+// an error naming the offending rule, rather than being silently accepted
+// and never matching at runtime.
+func TestLoadConfigInvalidMatchExpr(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := writeTempFile(t, dir, "config.hcl", `
+default_browser_cmd = ["firefox"]
+
+rule broken {
+  browser_cmd = ["firefox"]
+  match = "MatchHostname("
+}
+`)
+
+	err := callSafely(func() error {
+		_, err := LoadConfig(cfgPath)
+		return err
+	})
+	switch {
+	case err == nil:
+		t.Error("LoadConfig should reject rules with invalid match expressions")
+		return
+	case strings.Contains(err.Error(), "panic"):
+		t.Fatalf("LoadConfig should return a descriptive error, not panic: %v", err)
+	}
+	if !strings.Contains(err.Error(), "broken") {
+		t.Errorf("error should name the offending rule, got: %v", err)
+	}
+}
+
 func TestMakeMatchFunc(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -178,6 +264,27 @@ func TestMakeMatchFuncUnknownIdentifier(t *testing.T) {
 	}
 	if _, err := MakeMatchFunc("MatchFunc(hostname == 'a.com')"); err == nil {
 		t.Error("expected a compile error for the removed v1 hostname variable, got nil")
+	}
+}
+
+// An invalid regexp inside a match expression must not crash the program.
+// expr recovers panics from host functions (MatchHostRegexp compiles its
+// patterns with MustCompile) and turns them into eval errors, so the rule
+// evaluates to false instead.
+func TestMakeMatchFuncInvalidRegexpDoesNotPanic(t *testing.T) {
+	err := callSafely(func() error {
+		f, merr := MakeMatchFunc("MatchHostRegexp('(')")
+		if merr != nil {
+			// Also acceptable: rejected at compile time.
+			return nil
+		}
+		if f(parseURL(t, "https://example.com")) {
+			return fmt.Errorf("invalid regexp unexpectedly matched")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Errorf("invalid regexp in match expression should not panic; got %v", err)
 	}
 }
 
