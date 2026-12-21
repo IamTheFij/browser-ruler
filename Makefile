@@ -1,12 +1,18 @@
 BIN = browser-ruler
+UNAME_S := $(shell uname -s)
+
+# Universal install settings.
 SCRIPT_INSTALL_PATH ?= $(HOME)/.local/bin
+
+# Linux install settings.
 DESKTOP_INSTALL_PATH ?= $(HOME)/.local/share/applications
 ICON_INSTALL_PATH ?= $(HOME)/.local/share/icons/hicolor
 ICON_SIZES = 48 64 128 256 512
+
+# macOS install settings.
 APP_NAME = BrowserRuler.app
 APP_INSTALL_PATH ?= $(HOME)/Applications
 LSREGISTER = /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-UNAME_S := $(shell uname -s)
 
 .PHONY: default all clean
 default: test
