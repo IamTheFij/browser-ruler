@@ -19,6 +19,11 @@ rule [label] {
 }
 ```
 
+Rules are evaluated in the order they appear in the config file, and the
+**first rule that matches wins**: its `browser_cmd` is launched and no later
+rules are tried. Put more specific rules above more general ones. If no rule
+matches, `default_browser_cmd` is used.
+
 To see some detailed samples, check out `sample-config.hcl`.
 
 ### URL arguments
