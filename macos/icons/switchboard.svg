@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- outer canvas -->
+    <linearGradient id="outerBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0c1425"/>
+      <stop offset="1" stop-color="#070c18"/>
+    </linearGradient>
+    <!-- squircle face -->
+    <linearGradient id="faceBg" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#33436a"/>
+      <stop offset="0.5" stop-color="#22304f"/>
+      <stop offset="1" stop-color="#141e38"/>
+    </linearGradient>
+    <!-- node materials: metallic jack -->
+    <radialGradient id="nodeBezel" cx="0.35" cy="0.3" r="1">
+      <stop offset="0" stop-color="#6b7484"/>
+      <stop offset="0.7" stop-color="#454d5e"/>
+      <stop offset="1" stop-color="#2b3140"/>
+    </radialGradient>
+    <radialGradient id="nodeRing" cx="0.4" cy="0.35" r="1">
+      <stop offset="0" stop-color="#c3cad6"/>
+      <stop offset="0.55" stop-color="#8b94a6"/>
+      <stop offset="1" stop-color="#5d6678"/>
+    </radialGradient>
+    <radialGradient id="nodeSocket" cx="0.45" cy="0.4" r="1">
+      <stop offset="0" stop-color="#333a4a"/>
+      <stop offset="1" stop-color="#171c28"/>
+    </radialGradient>
+    <linearGradient id="sleeve" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#8a93a5"/>
+      <stop offset="1" stop-color="#5f6879"/>
+    </linearGradient>
+    <!-- neon glow -->
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="14" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- canvas -->
+  <rect width="1024" height="1024" fill="url(#outerBg)"/>
+
+  <!-- squircle -->
+  <rect x="92" y="92" width="840" height="840" rx="196" fill="url(#faceBg)"
+        stroke="#4a5a7c" stroke-width="5"/>
+
+  <!-- grey source cable sleeve, from bottom-left corner to junction -->
+  <line x1="196" y1="836" x2="330" y2="702" stroke="url(#sleeve)"
+        stroke-width="58" stroke-linecap="round"/>
+
+  <!-- three wires: grey sleeve ends at junction (330,702) -->
+  <g filter="url(#glow)" fill="none" stroke-linecap="round">
+    <!-- red wire -> top-left node (380,235) -->
+    <path d="M330,702 C 372,610 396,540 402,462 C 407,392 396,332 384,300"
+          stroke="#ff4444" stroke-width="30"/>
+    <!-- green wire -> top-right node (755,295) -->
+    <path d="M330,702 C 452,642 562,548 644,448 C 682,402 712,352 726,326"
+          stroke="#3dff57" stroke-width="30"/>
+    <!-- blue wire -> middle-right node (820,545) -->
+    <path d="M330,702 C 460,704 572,668 668,626 C 716,606 752,576 768,560"
+          stroke="#2f8dff" stroke-width="30"/>
+  </g>
+
+  <!-- three identical jack nodes, drawn last so wire ends tuck under -->
+  <g>
+    <g transform="translate(380,235)">
+      <circle r="66" fill="url(#nodeBezel)"/>
+      <circle r="50" fill="url(#nodeRing)"/>
+      <circle r="30" fill="url(#nodeSocket)"/>
+    </g>
+    <g transform="translate(755,295)">
+      <circle r="66" fill="url(#nodeBezel)"/>
+      <circle r="50" fill="url(#nodeRing)"/>
+      <circle r="30" fill="url(#nodeSocket)"/>
+    </g>
+    <g transform="translate(820,545)">
+      <circle r="66" fill="url(#nodeBezel)"/>
+      <circle r="50" fill="url(#nodeRing)"/>
+      <circle r="30" fill="url(#nodeSocket)"/>
+    </g>
+  </g>
+</svg>
