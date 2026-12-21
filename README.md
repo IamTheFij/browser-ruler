@@ -37,31 +37,41 @@ Run `go test ./...`. The suite has no external dependencies or fixtures:
 
 ### Writing a MatchFunc
 
+> **v2 note:** match helpers are now exported methods on the match
+> environment. Config expressions use the exported names —
+> `MatchHostname(...)` instead of `matchHostname(...)` — and reference URL
+> variables as `Hostname`, `FullUrl`, and `URL`. v1 (lowercase) names are
+> rejected at config load with a compile error.
+
 The `match` expression in the config should be a `MatchFunc`. This can done by using any of the helper methods available:
 
 ```go
 // accepts any number of hostnames and returns a match function that matches the hostname against any of them
-matchHostname(...string) MatchFunc
+MatchHostname(...string) MatchFunc
 // accepts any number of regexps and returns a match function that matches the hostname against any of them
-matchHostRegexp(...string) MatchFunc
+MatchHostRegexp(...string) MatchFunc
 // accepts any number of regexps and returns a match function that matches the full url string against any of them
-matchRegexp(...string) MatchFunc
+MatchRegexp(...string) MatchFunc
 // accepts any number of MatchFuncs and returns a new match function that matches against any of them
-matchAny(...MatchFunc) MatchFunc
+MatchAny(...MatchFunc) MatchFunc
+// accepts a boolean and returns a match function that always returns it
+MatchFunc(bool) MatchFunc
+// returns a match function that never matches
+MatchNever MatchFunc
 ```
 
 If you want more flexibility, you can write your own using the [`expr`](https://github.com/antonmedv/expr) language. Generally, this language gives you the power to write an expression that evaluates to a boolean using exposed variables. Additonally, a helper exists to convert a `bool` value into a `MatchFunc`. For example:
 
 ```
-MatchFunc(hostname endsWith "google.com")
+MatchFunc(Hostname endsWith "google.com")
 ```
 
 The following variables are avaiable for building custom match expressions.
 
 ```
-hostname: the requested URL hostname
-fullUrl: the full string of the requested URL
-url: the Go url.URL struct requested URL
+Hostname: the requested URL hostname
+FullUrl: the full string of the requested URL
+URL: the Go url.URL struct requested URL
 MatchFunc(bool) MatchFunc: constructs a match function from a bool value
 ```
 
@@ -100,7 +110,7 @@ default_browser_cmd = ["open", "-n", "-a", "Safari"]
 
 rule work {
     browser_cmd = ["open", "-n", "-a", "Firefox"]
-    match = "matchHostname('github.com')"
+    match = "MatchHostname('github.com')"
 }
 
 rule chrome {
@@ -112,6 +122,6 @@ rule chrome {
         "--args",
         "--profile-directory=Default"
     ]
-    match = "matchHostname('google.com')"
+    match = "MatchHostname('google.com')"
 }
 ```

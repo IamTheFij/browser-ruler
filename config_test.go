@@ -26,12 +26,12 @@ default_browser_cmd = ["firefox"]
 
 rule work {
   browser_cmd = ["flatpak", "run", "org.chromium.Chromium"]
-  match = "matchHostname('github.com')"
+  match = "MatchHostname('github.com')"
 }
 
 rule never {
   browser_cmd = ["chromium-browser"]
-  match = "matchNever"
+  match = "MatchNever"
 }
 `)
 
@@ -80,7 +80,7 @@ default_browser_cmd = ["open", "-n", "-a", "Safari"]
 
 rule chrome {
   browser_cmd = ["open", "-n", "-a", "Google Chrome", "--args", "--profile-directory=Default"]
-  match = "matchHostname('google.com')"
+  match = "MatchHostname('google.com')"
 }
 `)
 
@@ -129,13 +129,13 @@ func TestMakeMatchFunc(t *testing.T) {
 		rawURL string
 		want   bool
 	}{
-		{"helper function", "matchHostname('github.com')", "https://github.com/x", true},
-		{"helper function no match", "matchHostname('github.com')", "https://example.com", false},
-		{"matchNever identifier", "matchNever", "https://example.com", false},
-		{"MatchFunc wrapper with expr boolean", `MatchFunc(hostname == "instagram.com")`, "https://instagram.com", true},
-		{"matchAny combination", "matchAny(matchHostname('a.com'), MatchFunc(hostname == 'b.com'))", "https://b.com", true},
-		{"url struct is exposed", `MatchFunc(url.Path == "/private")`, "https://example.com/private", true},
-		{"fullUrl is exposed", `MatchFunc(fullUrl startsWith "https://")`, "https://example.com", true},
+		{"helper function", "MatchHostname('github.com')", "https://github.com/x", true},
+		{"helper function no match", "MatchHostname('github.com')", "https://example.com", false},
+		{"MatchNever identifier", "MatchNever", "https://example.com", false},
+		{"MatchFunc wrapper with expr boolean", `MatchFunc(Hostname == "instagram.com")`, "https://instagram.com", true},
+		{"MatchAny combination", "MatchAny(MatchHostname('a.com'), MatchFunc(Hostname == 'b.com'))", "https://b.com", true},
+		{"url struct is exposed", `MatchFunc(URL.Path == "/private")`, "https://example.com/private", true},
+		{"FullUrl is exposed", `MatchFunc(FullUrl startsWith "https://")`, "https://example.com", true},
 	}
 
 	for _, tt := range tests {
@@ -152,13 +152,26 @@ func TestMakeMatchFunc(t *testing.T) {
 }
 
 func TestMakeMatchFuncInvalidExpr(t *testing.T) {
-	// Current contract: a broken expression is reported on stdout and the
-	// rule silently evaluates to false. This test pins that contract so the
-	// behavior is a conscious decision if it ever changes (see
-	// known_bugs_test.go for the proposal to fail at load time instead).
-	f := MakeMatchFunc("this is ((( not valid")
-	if f(parseURL(t, "https://example.com")) {
-		t.Error("invalid expression should evaluate to false")
+	// v2 contract: a broken expression is rejected at compile time with a
+	// descriptive error, so LoadConfig can fail fast instead of silently
+	// never matching at runtime.
+	f, err := MakeMatchFunc("this is ((( not valid")
+	if err == nil {
+		t.Error("expected a compile error for an invalid expression, got nil")
+	}
+	if f != nil {
+		t.Error("expected a nil match func for an invalid expression")
+	}
+}
+
+func TestMakeMatchFuncUnknownIdentifier(t *testing.T) {
+	// The old lowercase v1 names must not resolve; expr should reject them
+	// at compile time rather than silently evaluating to false.
+	if _, err := MakeMatchFunc("matchHostname('github.com')"); err == nil {
+		t.Error("expected a compile error for the removed v1 matchHostname name, got nil")
+	}
+	if _, err := MakeMatchFunc("MatchFunc(hostname == 'a.com')"); err == nil {
+		t.Error("expected a compile error for the removed v1 hostname variable, got nil")
 	}
 }
 

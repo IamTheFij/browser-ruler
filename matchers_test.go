@@ -37,7 +37,7 @@ func TestMatchHostname(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := matchHostname(tt.hostnames...)
+			f := (MatchEnv{}).MatchHostname(tt.hostnames...)
 			if got := f(parseURL(t, tt.rawURL)); got != tt.want {
 				t.Errorf("matchHostname(%v)(%q) = %v, want %v", tt.hostnames, tt.rawURL, got, tt.want)
 			}
@@ -62,7 +62,7 @@ func TestMatchHostRegexp(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := matchHostRegexp(tt.patterns...)
+			f := (MatchEnv{}).MatchHostRegexp(tt.patterns...)
 			if got := f(parseURL(t, tt.rawURL)); got != tt.want {
 				t.Errorf("matchHostRegexp(%v)(%q) = %v, want %v", tt.patterns, tt.rawURL, got, tt.want)
 			}
@@ -85,7 +85,7 @@ func TestMatchRegexp(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := matchRegexp(tt.patterns...)
+			f := (MatchEnv{}).MatchRegexp(tt.patterns...)
 			if got := f(parseURL(t, tt.rawURL)); got != tt.want {
 				t.Errorf("matchRegexp(%v)(%q) = %v, want %v", tt.patterns, tt.rawURL, got, tt.want)
 			}
@@ -104,19 +104,19 @@ func TestMatchAny(t *testing.T) {
 			name:  "first matches",
 			url:   "https://a.com",
 			want:  true,
-			funcs: []MatchFunc{matchHostname("a.com"), matchHostname("b.com")},
+			funcs: []MatchFunc{(MatchEnv{}).MatchHostname("a.com"), (MatchEnv{}).MatchHostname("b.com")},
 		},
 		{
 			name:  "second matches",
 			url:   "https://b.com",
 			want:  true,
-			funcs: []MatchFunc{matchHostname("a.com"), matchHostname("b.com")},
+			funcs: []MatchFunc{(MatchEnv{}).MatchHostname("a.com"), (MatchEnv{}).MatchHostname("b.com")},
 		},
 		{
 			name:  "none match",
 			url:   "https://c.com",
 			want:  false,
-			funcs: []MatchFunc{matchHostname("a.com"), matchHostname("b.com")},
+			funcs: []MatchFunc{(MatchEnv{}).MatchHostname("a.com"), (MatchEnv{}).MatchHostname("b.com")},
 		},
 		{
 			name:  "no functions never matches",
@@ -128,7 +128,7 @@ func TestMatchAny(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := matchAny(tt.funcs...)
+			f := (MatchEnv{}).MatchAny(tt.funcs...)
 			if got := f(parseURL(t, tt.url)); got != tt.want {
 				t.Errorf("matchAny(...)(%q) = %v, want %v", tt.url, got, tt.want)
 			}
@@ -137,7 +137,7 @@ func TestMatchAny(t *testing.T) {
 }
 
 func TestMatchNever(t *testing.T) {
-	if matchNever(parseURL(t, "https://anything.example")) {
+	if (MatchEnv{}).MatchNever(parseURL(t, "https://anything.example")) {
 		t.Error("matchNever should never match")
 	}
 }

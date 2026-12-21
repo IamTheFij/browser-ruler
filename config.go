@@ -33,18 +33,24 @@ type BrowserRuleConfig struct {
 	MatchExpr      string   `hcl:"match"`
 }
 
+// MatchEnv is the environment available to match expressions. The expr
+// language resolves variables and helpers by their Go field and method
+// names, so config expressions reference them as FullUrl, Hostname, URL,
+// MatchHostname(...), and so on.
 type MatchEnv struct {
-	FullUrl  string  `expr:"fullUrl"`
-	Hostname string  `expr:"hostname"`
-	URL      url.URL `expr:"url"`
+	FullUrl  string
+	Hostname string
+	URL      url.URL
 }
 
-// Never returns true
-func (MatchEnv) matchNever(dest url.URL) bool {
+// MatchNever returns a MatchFunc that never matches.
+func (MatchEnv) MatchNever(dest url.URL) bool {
 	return false
 }
 
-func (MatchEnv) matchHostname(hostnames ...string) MatchFunc {
+// MatchHostname returns a MatchFunc that matches when the URL hostname is
+// exactly equal to any of the given hostnames.
+func (MatchEnv) MatchHostname(hostnames ...string) MatchFunc {
 	return func(dest url.URL) bool {
 		for _, host := range hostnames {
 			if host == dest.Hostname() {
@@ -55,7 +61,9 @@ func (MatchEnv) matchHostname(hostnames ...string) MatchFunc {
 	}
 }
 
-func (MatchEnv) matchHostRegexp(hostRegexp ...string) MatchFunc {
+// MatchHostRegexp returns a MatchFunc that matches when the URL hostname
+// matches any of the given regular expressions.
+func (MatchEnv) MatchHostRegexp(hostRegexp ...string) MatchFunc {
 	matchers := []*regexp.Regexp{}
 	for _, s := range hostRegexp {
 		matchers = append(matchers, regexp.MustCompile(s))
@@ -70,7 +78,9 @@ func (MatchEnv) matchHostRegexp(hostRegexp ...string) MatchFunc {
 	}
 }
 
-func (MatchEnv) matchRegexp(urlRegexp ...string) MatchFunc {
+// MatchRegexp returns a MatchFunc that matches when the full URL string
+// matches any of the given regular expressions.
+func (MatchEnv) MatchRegexp(urlRegexp ...string) MatchFunc {
 	matchers := []*regexp.Regexp{}
 	for _, s := range urlRegexp {
 		matchers = append(matchers, regexp.MustCompile(s))
@@ -85,7 +95,9 @@ func (MatchEnv) matchRegexp(urlRegexp ...string) MatchFunc {
 	}
 }
 
-func (MatchEnv) matchAny(matchFuncs ...MatchFunc) MatchFunc {
+// MatchAny returns a MatchFunc that matches when any of the given
+// MatchFuncs match.
+func (MatchEnv) MatchAny(matchFuncs ...MatchFunc) MatchFunc {
 	return func(dest url.URL) bool {
 		for _, f := range matchFuncs {
 			if f(dest) {
@@ -96,24 +108,29 @@ func (MatchEnv) matchAny(matchFuncs ...MatchFunc) MatchFunc {
 	}
 }
 
+// MatchFunc converts a boolean into a MatchFunc that always returns it,
+// letting custom expr conditions be used as match rules.
 func (MatchEnv) MatchFunc(foundMatch bool) MatchFunc {
 	return func(_ url.URL) bool {
 		return foundMatch
 	}
 }
 
+// MakeMatchFunc compiles a match expression into a MatchFunc. Compilation
+// happens once, up front, so syntax and type errors in the expression are
+// reported when the config is loaded rather than silently at match time.
 func MakeMatchFunc(matchExpr string) (MatchFunc, error) {
 	program, err := expr.Compile(matchExpr, expr.Env(MatchEnv{}))
 	if err != nil {
-		return nil, fmt.Errorf("failed compiling match func from rule %s: %w", matchExpr, err)
+		return nil, fmt.Errorf("failed compiling match func from expression %s: %w", matchExpr, err)
 	}
 
 	return func(dest url.URL) bool {
-		matchFuncExpr, err := expr.Run(program, expr.Env(MatchEnv{
+		matchFuncExpr, err := expr.Run(program, MatchEnv{
 			FullUrl:  dest.String(),
 			Hostname: dest.Hostname(),
 			URL:      dest,
-		}))
+		})
 		if err != nil {
 			fmt.Printf("Error evaluating rule %s: %v", matchExpr, err)
 			return false
@@ -139,19 +156,23 @@ func LoadConfig(path string) ([]BrowserRule, error) {
 	compileErrors := []error{fmt.Errorf("failed to load config at %s", path)}
 
 	for _, rule := range config.Rules {
+		if len(rule.BrowserCommand) < 1 {
+			compileErrors = append(
+				compileErrors,
+				fmt.Errorf("failed to build rule %s: missing browser command", rule.Name),
+			)
+			continue
+		}
+
 		matchFunc, err := MakeMatchFunc(rule.MatchExpr)
 		if err != nil {
 			compileErrors = append(
 				compileErrors,
 				fmt.Errorf("failed to compile match expression for %s: %w", rule.Name, err),
 			)
+			continue
 		}
-		if len(rule.BrowserCommand) < 1 {
-			compileErrors = append(
-				compileErrors,
-				fmt.Errorf("failed to build rule %s: Missing browser command", rule.Name),
-			)
-		}
+
 		rules = append(rules, BrowserRule{
 			command: rule.BrowserCommand[0],
 			args:    rule.BrowserCommand[1:],
@@ -162,7 +183,11 @@ func LoadConfig(path string) ([]BrowserRule, error) {
 	// We store a default config fail error in the compile errors slice, so >1 suggests a new error
 	if len(compileErrors) > 1 {
 		err = errors.Join(compileErrors...)
-		return rules, err
+		return nil, err
+	}
+
+	if len(config.DefaultBrowserCommand) < 1 {
+		return nil, fmt.Errorf("default_browser_cmd must specify a command")
 	}
 
 	// Add default browser rule to the end

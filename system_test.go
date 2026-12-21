@@ -40,7 +40,7 @@ default_browser_cmd = [%q]
 
 rule work {
   browser_cmd = [%q]
-  match = "matchHostname('github.com')"
+  match = "MatchHostname('github.com')"
 }
 `, defaultScript, workScript)
 	if err := os.WriteFile(cfgPath, []byte(cfg), 0o644); err != nil {

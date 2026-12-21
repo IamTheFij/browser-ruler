@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-// Tests in this file intentionally FAIL against the current implementation.
-// They encode the desired behavior for bugs identified during code review;
-// the failures are the specification for the fixes. Once a bug is fixed,
-// remove or keep the test as a regression guard (keeping is preferred).
+// Tests in this file encode the desired behavior for bugs identified during
+// code review. Tests for bugs that have since been fixed now pass and serve
+// as regression guards; the ones still failing are the specification for the
+// remaining fixes (see issue #2).
 
 // callSafely runs fn, converting a panic into an error so that a panicking
 // bug does not take down the whole test binary.
@@ -33,7 +33,11 @@ func callSafely(fn func() error) (err error) {
 // TestKnownBug_InvalidMatchExprRejectedAtLoad below.
 func TestKnownBug_InvalidRegexpDoesNotPanic(t *testing.T) {
 	err := callSafely(func() error {
-		f := MakeMatchFunc("matchHostRegexp('(')")
+		f, merr := MakeMatchFunc("MatchHostRegexp('(')")
+		if merr != nil {
+			// Also acceptable: rejected at compile time.
+			return nil
+		}
 		if f(parseURL(t, "https://example.com")) {
 			return fmt.Errorf("invalid regexp unexpectedly matched")
 		}
@@ -84,8 +88,9 @@ func TestKnownBug_LaunchDoesNotMutateRuleArgs(t *testing.T) {
 	}
 }
 
-// Known bug 3: an empty browser_cmd (or default_browser_cmd) list causes an
-// index-out-of-range panic in LoadConfig. Expected: a descriptive error.
+// Known bug 3 (fixed): an empty browser_cmd (or default_browser_cmd) list
+// used to cause an index-out-of-range panic in LoadConfig. Expected: a
+// descriptive error.
 func TestKnownBug_EmptyBrowserCommandErrors(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -98,7 +103,7 @@ default_browser_cmd = ["firefox"]
 
 rule empty {
   browser_cmd = []
-  match = "matchHostname('example.com')"
+  match = "MatchHostname('example.com')"
 }
 `,
 		},
@@ -127,10 +132,10 @@ rule empty {
 	}
 }
 
-// Known bug 4: a rule with an invalid match expression is accepted by
-// LoadConfig and then silently never matches at runtime. Expected:
-// LoadConfig validates (compiles) every expression and returns an error
-// naming the offending rule.
+// Known bug 4 (fixed): a rule with an invalid match expression used to be
+// accepted by LoadConfig and then silently never match at runtime.
+// LoadConfig now compiles every expression and returns an error naming the
+// offending rule.
 func TestKnownBug_InvalidMatchExprRejectedAtLoad(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := writeTempFile(t, dir, "config.hcl", `
@@ -138,7 +143,7 @@ default_browser_cmd = ["firefox"]
 
 rule broken {
   browser_cmd = ["firefox"]
-  match = "matchHostname("
+  match = "MatchHostname("
 }
 `)
 
@@ -146,12 +151,12 @@ rule broken {
 		_, err := LoadConfig(cfgPath)
 		return err
 	})
-	if err != nil {
-		t.Fatalf("callSafely failed: %v", err)
-	}
-	if err == nil {
-		t.Error("known bug: LoadConfig should reject rules with invalid match expressions")
+	switch {
+	case err == nil:
+		t.Error("LoadConfig should reject rules with invalid match expressions")
 		return
+	case strings.Contains(err.Error(), "panic"):
+		t.Fatalf("LoadConfig should return a descriptive error, not panic: %v", err)
 	}
 	if !strings.Contains(err.Error(), "broken") {
 		t.Errorf("error should name the offending rule, got: %v", err)

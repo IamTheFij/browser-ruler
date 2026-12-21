@@ -77,7 +77,7 @@ default_browser_cmd = [%q]
 
 rule work {
   browser_cmd = [%q]
-  match = "matchHostname('github.com')"
+  match = "MatchHostname('github.com')"
 }
 `, defaultScript, workScript))
 
@@ -118,12 +118,12 @@ default_browser_cmd = [%q]
 
 rule first {
   browser_cmd = [%q]
-  match = "matchHostname('example.com')"
+  match = "MatchHostname('example.com')"
 }
 
 rule second {
   browser_cmd = [%q]
-  match = "matchHostRegexp('example\\\\.com$')"
+  match = "MatchHostRegexp('example\\\\.com$')"
 }
 `, defaultScript, firstScript, secondScript))
 
@@ -177,7 +177,7 @@ default_browser_cmd = [%q]
 
 rule work {
   browser_cmd = [%q]
-  match = "matchHostname('github.com')"
+  match = "MatchHostname('github.com')"
 }
 `, defaultScript, workScript))
 
