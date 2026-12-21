@@ -48,7 +48,7 @@ rule never {
 }
 `)
 
-	rules, err := LoadConfig(cfgPath)
+	rules, err := LoadConfig(cfgPath, nil)
 	if err != nil {
 		t.Fatalf("LoadConfig failed: %v", err)
 	}
@@ -97,7 +97,7 @@ rule chrome {
 }
 `)
 
-	rules, err := LoadConfig(cfgPath)
+	rules, err := LoadConfig(cfgPath, nil)
 	if err != nil {
 		t.Fatalf("LoadConfig failed: %v", err)
 	}
@@ -119,7 +119,7 @@ rule chrome {
 }
 
 func TestLoadConfigMissingFile(t *testing.T) {
-	_, err := LoadConfig(filepath.Join(t.TempDir(), "does-not-exist.hcl"))
+	_, err := LoadConfig(filepath.Join(t.TempDir(), "does-not-exist.hcl"), nil)
 	if err == nil {
 		t.Error("expected error loading a nonexistent config file, got nil")
 	}
@@ -129,7 +129,7 @@ func TestLoadConfigInvalidHCL(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := writeTempFile(t, dir, "config.hcl", "this is not valid hcl {{{")
 
-	_, err := LoadConfig(cfgPath)
+	_, err := LoadConfig(cfgPath, nil)
 	if err == nil {
 		t.Error("expected error loading invalid HCL, got nil")
 	}
@@ -165,7 +165,7 @@ rule empty {
 			cfgPath := writeTempFile(t, dir, "config.hcl", tt.config)
 
 			err := callSafely(func() error {
-				_, err := LoadConfig(cfgPath)
+				_, err := LoadConfig(cfgPath, nil)
 				return err
 			})
 			switch {
@@ -193,7 +193,7 @@ rule broken {
 `)
 
 	err := callSafely(func() error {
-		_, err := LoadConfig(cfgPath)
+		_, err := LoadConfig(cfgPath, nil)
 		return err
 	})
 	switch {
@@ -232,7 +232,7 @@ func TestMakeMatchFunc(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f, err := MakeMatchFunc(tt.expr)
+			f, err := MakeMatchFunc(tt.expr, nil)
 			if err != nil {
 				t.Errorf("MakeMatchFunc(%q, %q) = expect no err, got %v", tt.expr, tt.rawURL, err)
 			}
@@ -247,7 +247,7 @@ func TestMakeMatchFuncInvalidExpr(t *testing.T) {
 	// v2 contract: a broken expression is rejected at compile time with a
 	// descriptive error, so LoadConfig can fail fast instead of silently
 	// never matching at runtime.
-	f, err := MakeMatchFunc("this is ((( not valid")
+	f, err := MakeMatchFunc("this is ((( not valid", nil)
 	if err == nil {
 		t.Error("expected a compile error for an invalid expression, got nil")
 	}
@@ -259,10 +259,10 @@ func TestMakeMatchFuncInvalidExpr(t *testing.T) {
 func TestMakeMatchFuncUnknownIdentifier(t *testing.T) {
 	// The old lowercase v1 names must not resolve; expr should reject them
 	// at compile time rather than silently evaluating to false.
-	if _, err := MakeMatchFunc("matchHostname('github.com')"); err == nil {
+	if _, err := MakeMatchFunc("matchHostname('github.com')", nil); err == nil {
 		t.Error("expected a compile error for the removed v1 matchHostname name, got nil")
 	}
-	if _, err := MakeMatchFunc("MatchFunc(hostname == 'a.com')"); err == nil {
+	if _, err := MakeMatchFunc("MatchFunc(hostname == 'a.com')", nil); err == nil {
 		t.Error("expected a compile error for the removed v1 hostname variable, got nil")
 	}
 }
@@ -273,7 +273,7 @@ func TestMakeMatchFuncUnknownIdentifier(t *testing.T) {
 // evaluates to false instead.
 func TestMakeMatchFuncInvalidRegexpDoesNotPanic(t *testing.T) {
 	err := callSafely(func() error {
-		f, merr := MakeMatchFunc("MatchHostRegexp('(')")
+		f, merr := MakeMatchFunc("MatchHostRegexp('(')", nil)
 		if merr != nil {
 			// Also acceptable: rejected at compile time.
 			return nil

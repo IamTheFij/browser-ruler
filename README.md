@@ -6,7 +6,19 @@ Tested on an Ubuntu and Pop_OS! system but should work on anything that supports
 
 ## Configuration
 
-When launched, configuration will be read first from the `-config` option, if provided, then from `$XDG_CONFIG_HOME/browser-ruler/config.hcl`, if found, and then from `$HOME/.browser-ruler.hcl`. If none of these are found, it will panic and ask you to provide it some configuration.
+When launched, configuration will be read first from the `-config` option, if provided, then from `$XDG_CONFIG_HOME/browser-ruler/config.hcl`, if found, and then from `$HOME/.browser-ruler.hcl`. If none of these are found, it will print an error to stderr and exit.
+
+A successful run is silent: nothing on stdout, nothing on stderr, exit status 0. Errors (unreadable config, invalid rules, unopenable URLs) are reported one per line to stderr with a non-zero exit status; when several URLs are given, all of them are processed even if some fail. Use `--debug` to see what was evaluated:
+
+```
+browser-ruler --debug https://github.com/some/repo
+# [debug] url: https://github.com/some/repo -> scheme="https" host="github.com" path="/some/repo"
+# [debug] rule "work" (MatchHostname('github.com')): match
+# [debug] executing: flatpak run org.chromium.Chromium -- https://github.com/some/repo
+# [debug] exit: ok
+```
+
+In debug mode the rule trace is printed to stderr for each URL (each rule's match/no-match verdict in order, stopping at the first match) along with the command being executed, and browser-ruler waits for each browser command to exit so its status is reported. Normal mode launches browsers fire-and-forget.
 
 Config files are in the HCL config language with a schema defined below.
 

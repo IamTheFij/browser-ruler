@@ -81,12 +81,12 @@ rule work {
 }
 `, defaultScript, workScript))
 
-	rules, err := LoadConfig(cfgPath)
+	rules, err := LoadConfig(cfgPath, nil)
 	if err != nil {
 		t.Fatalf("LoadConfig failed: %v", err)
 	}
 
-	if err := handleURL(rules, "https://github.com/some/repo"); err != nil {
+	if err := handleURL(rules, "https://github.com/some/repo", nil); err != nil {
 		t.Fatalf("handleURL failed: %v", err)
 	}
 	if got := waitForLoggedURLs(t, workLog, 1); len(got) != 1 || got[0] != "https://github.com/some/repo" {
@@ -96,7 +96,7 @@ rule work {
 		t.Errorf("default browser should not have been invoked, got %v", got)
 	}
 
-	if err := handleURL(rules, "https://example.com/page"); err != nil {
+	if err := handleURL(rules, "https://example.com/page", nil); err != nil {
 		t.Fatalf("handleURL failed: %v", err)
 	}
 	if got := waitForLoggedURLs(t, defaultLog, 1); len(got) != 1 || got[0] != "https://example.com/page" {
@@ -127,12 +127,12 @@ rule second {
 }
 `, defaultScript, firstScript, secondScript))
 
-	rules, err := LoadConfig(cfgPath)
+	rules, err := LoadConfig(cfgPath, nil)
 	if err != nil {
 		t.Fatalf("LoadConfig failed: %v", err)
 	}
 
-	if err := handleURL(rules, "https://example.com"); err != nil {
+	if err := handleURL(rules, "https://example.com", nil); err != nil {
 		t.Fatalf("handleURL failed: %v", err)
 	}
 	if got := waitForLoggedURLs(t, firstLog, 1); len(got) != 1 {
@@ -154,12 +154,12 @@ func TestHandleURLOuterInvalidURL(t *testing.T) {
 default_browser_cmd = [%q]
 `, script))
 
-	rules, err := LoadConfig(cfgPath)
+	rules, err := LoadConfig(cfgPath, nil)
 	if err != nil {
 		t.Fatalf("LoadConfig failed: %v", err)
 	}
 
-	if err := handleURL(rules, "http://[::1"); err == nil {
+	if err := handleURL(rules, "http://[::1", nil); err == nil {
 		t.Error("expected error for unparseable URL, got nil")
 	}
 	if got := readLoggedURLs(t, log); got != nil {
@@ -178,7 +178,7 @@ func TestHandleURLRejectsSchemelessURLs(t *testing.T) {
 default_browser_cmd = [%q]
 `, script))
 
-	rules, err := LoadConfig(cfgPath)
+	rules, err := LoadConfig(cfgPath, nil)
 	if err != nil {
 		t.Fatalf("LoadConfig failed: %v", err)
 	}
@@ -189,7 +189,7 @@ default_browser_cmd = [%q]
 		"/just-a-path",
 		"",
 	} {
-		if err := handleURL(rules, urlString); err == nil {
+		if err := handleURL(rules, urlString, nil); err == nil {
 			t.Errorf("expected an error for schemeless url %q, got nil", urlString)
 		}
 	}
@@ -231,6 +231,68 @@ func TestLaunchDoesNotMutateRuleArgs(t *testing.T) {
 	}
 }
 
+// With a logger set, handleURL reports the parsed URL, each rule's match
+// verdict in order, and the command it executes.
+func TestHandleURLDebugTrace(t *testing.T) {
+	workScript, workLog := fakeBrowser(t, "work")
+	defaultScript, _ := fakeBrowser(t, "default")
+
+	dir := t.TempDir()
+	cfgPath := writeTempFile(t, dir, "config.hcl", fmt.Sprintf(`
+default_browser_cmd = [%q]
+
+rule other {
+  browser_cmd = [%q]
+  match = "MatchHostname('gitlab.com')"
+}
+
+rule work {
+  browser_cmd = [%q]
+  match = "MatchHostname('github.com')"
+}
+`, defaultScript, workScript, workScript))
+
+	rules, err := LoadConfig(cfgPath, nil)
+	if err != nil {
+		t.Fatalf("LoadConfig failed: %v", err)
+	}
+
+	var trace []string
+	logf := func(format string, args ...any) {
+		trace = append(trace, fmt.Sprintf(format, args...))
+	}
+
+	if err := handleURL(rules, "https://github.com/a", logf); err != nil {
+		t.Fatalf("handleURL failed: %v", err)
+	}
+
+	joined := strings.Join(trace, "\n")
+	for _, want := range []string{
+		`url: https://github.com/a -> scheme="https" host="github.com" path="/a"`,
+		`rule "other" (MatchHostname('gitlab.com')): no match`,
+		`rule "work" (MatchHostname('github.com')): match`,
+		"executing: " + workScript + " -- https://github.com/a",
+		"exit: ok",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("debug trace missing %q; got:\n%s", want, joined)
+		}
+	}
+
+	// The non-matching rule must not have been launched.
+	if got := readLoggedURLs(t, workLog); len(got) != 1 {
+		t.Errorf("work browser invocations = %v, want exactly 1", got)
+	}
+
+	// Without a logger, nothing is reported (silent success).
+	if err := handleURL(rules, "https://github.com/b", nil); err != nil {
+		t.Fatalf("handleURL failed: %v", err)
+	}
+	if len(trace) != 5 {
+		t.Errorf("nil logger should produce no trace output, got %d lines", len(trace))
+	}
+}
+
 func TestHandleURLMultipleURLs(t *testing.T) {
 	workScript, workLog := fakeBrowser(t, "work")
 	defaultScript, defaultLog := fakeBrowser(t, "default")
@@ -245,7 +307,7 @@ rule work {
 }
 `, defaultScript, workScript))
 
-	rules, err := LoadConfig(cfgPath)
+	rules, err := LoadConfig(cfgPath, nil)
 	if err != nil {
 		t.Fatalf("LoadConfig failed: %v", err)
 	}
@@ -256,7 +318,7 @@ rule work {
 		"https://github.com/b",
 		"https://example.org",
 	} {
-		if err := handleURL(rules, u); err != nil {
+		if err := handleURL(rules, u, nil); err != nil {
 			t.Fatalf("handleURL(%q) failed: %v", u, err)
 		}
 	}

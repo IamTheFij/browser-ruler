@@ -138,7 +138,8 @@ func (MatchEnv) MatchFunc(foundMatch bool) MatchFunc {
 // MakeMatchFunc compiles a match expression into a MatchFunc. Compilation
 // happens once, up front, so syntax and type errors in the expression are
 // reported when the config is loaded rather than silently at match time.
-func MakeMatchFunc(matchExpr string) (MatchFunc, error) {
+// logf, when set, receives diagnostics for errors during evaluation.
+func MakeMatchFunc(matchExpr string, logf Logger) (MatchFunc, error) {
 	program, err := expr.Compile(matchExpr, expr.Env(MatchEnv{}))
 	if err != nil {
 		return nil, fmt.Errorf("failed compiling match func from expression %s: %w", matchExpr, err)
@@ -151,20 +152,24 @@ func MakeMatchFunc(matchExpr string) (MatchFunc, error) {
 			URL:      &dest,
 		})
 		if err != nil {
-			fmt.Printf("Error evaluating rule %s: %v", matchExpr, err)
+			if logf != nil {
+				logf("error evaluating %s: %v", matchExpr, err)
+			}
 			return false
 		}
 
 		matchFunc, ok := matchFuncExpr.(MatchFunc)
 		if !ok {
-			fmt.Printf("Error evaluating rule %s. Did not evaluate to a MatchFunc.", matchExpr)
+			if logf != nil {
+				logf("expression %s did not evaluate to a MatchFunc", matchExpr)
+			}
 			return false
 		}
 		return matchFunc(dest)
 	}, nil
 }
 
-func LoadConfig(path string) ([]BrowserRule, error) {
+func LoadConfig(path string, logf Logger) ([]BrowserRule, error) {
 	rules := []BrowserRule{}
 	var config Config
 	err := hclsimple.DecodeFile(path, nil, &config)
@@ -172,37 +177,37 @@ func LoadConfig(path string) ([]BrowserRule, error) {
 		return nil, fmt.Errorf("could not read config at %s: %w", path, err)
 	}
 
-	compileErrors := []error{fmt.Errorf("failed to load config at %s", path)}
+	var configErrors []error
 
 	for _, rule := range config.Rules {
 		if len(rule.BrowserCommand) < 1 {
-			compileErrors = append(
-				compileErrors,
+			configErrors = append(
+				configErrors,
 				fmt.Errorf("failed to build rule %s: missing browser command", rule.Name),
 			)
 			continue
 		}
 
-		matchFunc, err := MakeMatchFunc(rule.MatchExpr)
+		matchFunc, err := MakeMatchFunc(rule.MatchExpr, logf)
 		if err != nil {
-			compileErrors = append(
-				compileErrors,
+			configErrors = append(
+				configErrors,
 				fmt.Errorf("failed to compile match expression for %s: %w", rule.Name, err),
 			)
 			continue
 		}
 
 		rules = append(rules, BrowserRule{
-			command: rule.BrowserCommand[0],
-			args:    rule.BrowserCommand[1:],
-			matcher: matchFunc,
+			name:      rule.Name,
+			matchExpr: rule.MatchExpr,
+			command:   rule.BrowserCommand[0],
+			args:      rule.BrowserCommand[1:],
+			matcher:   matchFunc,
 		})
 	}
 
-	// We store a default config fail error in the compile errors slice, so >1 suggests a new error
-	if len(compileErrors) > 1 {
-		err = errors.Join(compileErrors...)
-		return nil, err
+	if len(configErrors) > 0 {
+		return nil, errors.Join(configErrors...)
 	}
 
 	if len(config.DefaultBrowserCommand) < 1 {
@@ -211,9 +216,11 @@ func LoadConfig(path string) ([]BrowserRule, error) {
 
 	// Add default browser rule to the end
 	rules = append(rules, BrowserRule{
-		command: config.DefaultBrowserCommand[0],
-		args:    config.DefaultBrowserCommand[1:],
-		matcher: defaultBrowser,
+		name:      "default",
+		matchExpr: "default_browser_cmd",
+		command:   config.DefaultBrowserCommand[0],
+		args:      config.DefaultBrowserCommand[1:],
+		matcher:   defaultBrowser,
 	})
 
 	return rules, nil
