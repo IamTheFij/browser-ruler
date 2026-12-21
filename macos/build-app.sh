@@ -8,7 +8,7 @@
 #
 # Usage: macos/build-app.sh <path-to-go-binary> <dest.app>
 #
-# Requires osacompile and PlistBuddy, both part of macOS itself.
+# Requires osacompile, PlistBuddy, sips and iconutil, all part of macOS itself.
 
 set -eu
 
@@ -22,10 +22,24 @@ APP_PATH=$2
 SCRIPT_DIR=$(cd -- "$(dirname -- "$0")" && pwd)
 PLIST="$APP_PATH/Contents/Info.plist"
 PB=/usr/libexec/PlistBuddy
+ICON_SRC="$SCRIPT_DIR/icons/switchboard-1024.png"
 
 rm -rf "$APP_PATH"
 osacompile -o "$APP_PATH" "$SCRIPT_DIR/url-handler.applescript"
 cp "$BIN_PATH" "$APP_PATH/Contents/MacOS/browser-ruler"
+
+# Build the app icon: resize the 1024px source into a full iconset with
+# sips, then pack it into an .icns with iconutil.
+if [ -f "$ICON_SRC" ]; then
+	ICONSET=$(mktemp -d)/Switchboard.iconset
+	mkdir -p "$ICONSET" "$APP_PATH/Contents/Resources"
+	for size in 16 32 128 256 512; do
+		sips -z "$size" "$size" "$ICON_SRC" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+		sips -z "$((size * 2))" "$((size * 2))" "$ICON_SRC" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+	done
+	iconutil -c icns "$ICONSET" -o "$APP_PATH/Contents/Resources/Switchboard.icns"
+	rm -rf "$(dirname "$ICONSET")"
+fi
 
 # The applet runner's name can vary, so keep whatever osacompile chose.
 EXEC_NAME=$("$PB" -c "Print :CFBundleExecutable" "$PLIST")
@@ -44,6 +58,8 @@ cat > "$PLIST" <<EOF
 	<string>Browser Ruler</string>
 	<key>CFBundleExecutable</key>
 	<string>$EXEC_NAME</string>
+	<key>CFBundleIconFile</key>
+	<string>Switchboard.icns</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.iamthefij.browser-ruler</string>
 	<key>CFBundleInfoDictionaryVersion</key>
