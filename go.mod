@@ -1,6 +1,6 @@
 module git.iamthefij.com/iamthefij/browser-ruler
 
-go 1.20
+go 1.21
 
 require (
 	github.com/antonmedv/expr v1.9.0

@@ -214,7 +214,7 @@ func DefaultConfigPath() (string, error) {
 
 	dir, err = os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("Could not find a config dir or home dir to look for config file. Specify one with -config: %w", err)
+		return "", fmt.Errorf("could not find a config dir or home dir to look for config file. Specify one with -config: %w", err)
 	}
 
 	configPath := filepath.Join(dir, "."+appName+".hcl")

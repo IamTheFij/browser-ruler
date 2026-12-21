@@ -48,10 +48,10 @@ func TestKnownBug_InvalidRegexpDoesNotPanic(t *testing.T) {
 	}
 }
 
-// Known bug 2: BrowserRule.Launch appends to r.args with a plain append,
-// which scribbles over a shared backing array when the slice has spare
-// capacity. Expected: Launch must not mutate the rule's args or any slice
-// sharing their backing array.
+// Known bug 2 (fixed): BrowserRule.Launch used to append to r.args with a
+// plain append, which scribbles over a shared backing array when the slice
+// has spare capacity. Launch now clones the args before appending; this
+// test guards the fix.
 func TestKnownBug_LaunchDoesNotMutateRuleArgs(t *testing.T) {
 	// Construct a rule whose args slice aliases a larger backing array,
 	// the exact situation that makes append() destructive. Inspect the
@@ -81,10 +81,10 @@ func TestKnownBug_LaunchDoesNotMutateRuleArgs(t *testing.T) {
 	}
 
 	if after := fmt.Sprint(full); after != before {
-		t.Errorf("known bug: Launch mutated the shared backing array: %q -> %q", before, after)
+		t.Errorf("Launch mutated the shared backing array: %q -> %q", before, after)
 	}
 	if after := fmt.Sprint(rule.args); after != "[--new-window]" {
-		t.Errorf("known bug: rule.args itself changed: %s", after)
+		t.Errorf("rule.args itself changed: %s", after)
 	}
 }
 

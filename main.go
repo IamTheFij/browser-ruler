@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os/exec"
+	"slices"
 )
 
 // MatchFunc is a signature for a function to match a URL
@@ -24,7 +25,9 @@ func (r BrowserRule) IsMatched(dest url.URL) bool {
 
 // Launch will launch the browser with the provided URL
 func (r BrowserRule) Launch(dest url.URL) error {
-	args := append(r.args, "--", dest.String())
+	// Clone before appending: a plain append could write into spare
+	// capacity shared with the original command slice.
+	args := append(slices.Clone(r.args), "--", dest.String())
 	cmd := exec.Command(r.command, args...)
 	return cmd.Start()
 }
