@@ -44,6 +44,10 @@ set-default:
 install-hooks:
 	pre-commit install --install-hooks
 
+.PHONY: lint
+lint:
+	pre-commit run --all-files
+
 ifeq ($(UNAME_S),Darwin)
 
 .PHONY: install-macos

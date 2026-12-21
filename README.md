@@ -38,7 +38,7 @@ browser.
 
 ## Tests
 
-Run `go test ./...`. The suite has no external dependencies or fixtures:
+Run `go test ./...`. Linting runs through [pre-commit](https://pre-commit.com): install the hooks once with `make install-hooks`, then check everything with `make lint` (or just let the hooks run on commit). The suite has no external dependencies or fixtures:
 
 - `matchers_test.go`, `config_test.go` — unit tests for the match functions
   and config loading.

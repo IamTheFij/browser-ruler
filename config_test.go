@@ -204,9 +204,13 @@ func withEnv(t *testing.T, key, value string) {
 	}
 	t.Cleanup(func() {
 		if had {
-			os.Setenv(key, prev)
+			if err := os.Setenv(key, prev); err != nil {
+				t.Errorf("failed to restore %s: %v", key, err)
+			}
 		} else {
-			os.Unsetenv(key)
+			if err := os.Unsetenv(key); err != nil {
+				t.Errorf("failed to unset %s: %v", key, err)
+			}
 		}
 	})
 }
