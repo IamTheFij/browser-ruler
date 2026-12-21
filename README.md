@@ -83,7 +83,7 @@ MatchFunc(bool) MatchFunc
 MatchNever MatchFunc
 ```
 
-If you want more flexibility, you can write your own using the [`expr`](https://github.com/antonmedv/expr) language. Generally, this language gives you the power to write an expression that evaluates to a boolean using exposed variables. Additionally, a helper exists to convert a `bool` value into a `MatchFunc`. For example:
+If you want more flexibility, you can write your own using the [`expr`](https://github.com/expr-lang/expr) language. Generally, this language gives you the power to write an expression that evaluates to a boolean using exposed variables. Additionally, a helper exists to convert a `bool` value into a `MatchFunc`. For example:
 
 ```
 MatchFunc(Hostname endsWith "google.com")

@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/antonmedv/expr"
+	"github.com/expr-lang/expr"
 	"github.com/hashicorp/hcl/v2/hclsimple"
 )
 
