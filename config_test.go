@@ -140,7 +140,10 @@ func TestMakeMatchFunc(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := MakeMatchFunc(tt.expr)
+			f, err := MakeMatchFunc(tt.expr)
+			if err != nil {
+				t.Errorf("MakeMatchFunc(%q, %q) = expect no err, got %v", tt.expr, tt.rawURL, err)
+			}
 			if got := f(parseURL(t, tt.rawURL)); got != tt.want {
 				t.Errorf("MakeMatchFunc(%q)(%q) = %v, want %v", tt.expr, tt.rawURL, got, tt.want)
 			}
