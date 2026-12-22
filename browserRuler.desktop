@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Browser Ruler
 Comment=Automatically opens urls in a particular browser
-Exec={SCRIPT} %U
+Exec={SCRIPT} --log %U
 Icon=browserRuler
 Terminal=false
 Type=Application

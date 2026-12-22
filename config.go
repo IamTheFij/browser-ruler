@@ -23,6 +23,7 @@ func fileExists(path string) bool {
 // Config is the full set of configuration required
 type Config struct {
 	DefaultBrowserCommand []string            `hcl:"default_browser_cmd"`
+	Debug                 bool                `hcl:"debug,optional"`
 	Rules                 []BrowserRuleConfig `hcl:"rule,block"`
 }
 
@@ -138,8 +139,8 @@ func (MatchEnv) MatchFunc(foundMatch bool) MatchFunc {
 // MakeMatchFunc compiles a match expression into a MatchFunc. Compilation
 // happens once, up front, so syntax and type errors in the expression are
 // reported when the config is loaded rather than silently at match time.
-// logf, when set, receives diagnostics for errors during evaluation.
-func MakeMatchFunc(matchExpr string, logf Logger) (MatchFunc, error) {
+// l, when set, receives diagnostics for errors during evaluation.
+func MakeMatchFunc(matchExpr string, l *logger) (MatchFunc, error) {
 	program, err := expr.Compile(matchExpr, expr.Env(MatchEnv{}))
 	if err != nil {
 		return nil, fmt.Errorf("failed compiling match func from expression %s: %w", matchExpr, err)
@@ -152,29 +153,34 @@ func MakeMatchFunc(matchExpr string, logf Logger) (MatchFunc, error) {
 			URL:      &dest,
 		})
 		if err != nil {
-			if logf != nil {
-				logf("error evaluating %s: %v", matchExpr, err)
-			}
+			// Evaluation failures are logged, not fatal: one broken rule
+			// should not stop other rules (or the default) from applying.
+			l.errorf("browser-ruler: error evaluating %s: %v", matchExpr, err)
 			return false
 		}
 
 		matchFunc, ok := matchFuncExpr.(MatchFunc)
 		if !ok {
-			if logf != nil {
-				logf("expression %s did not evaluate to a MatchFunc", matchExpr)
-			}
+			l.errorf("browser-ruler: expression %s did not evaluate to a MatchFunc", matchExpr)
 			return false
 		}
 		return matchFunc(dest)
 	}, nil
 }
 
-func LoadConfig(path string, logf Logger) ([]BrowserRule, error) {
+// LoadConfig reads rules from the config file at path. l, when set, receives
+// diagnostics; if the config sets debug = true, debug tracing is enabled on
+// it (the --debug flag does the same, so either opts in).
+func LoadConfig(path string, l *logger) ([]BrowserRule, error) {
 	rules := []BrowserRule{}
 	var config Config
 	err := hclsimple.DecodeFile(path, nil, &config)
 	if err != nil {
 		return nil, fmt.Errorf("could not read config at %s: %w", path, err)
+	}
+
+	if config.Debug {
+		l.enableDebug()
 	}
 
 	var configErrors []error
@@ -188,7 +194,7 @@ func LoadConfig(path string, logf Logger) ([]BrowserRule, error) {
 			continue
 		}
 
-		matchFunc, err := MakeMatchFunc(rule.MatchExpr, logf)
+		matchFunc, err := MakeMatchFunc(rule.MatchExpr, l)
 		if err != nil {
 			configErrors = append(
 				configErrors,

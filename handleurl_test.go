@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -257,16 +258,14 @@ rule work {
 		t.Fatalf("LoadConfig failed: %v", err)
 	}
 
-	var trace []string
-	logf := func(format string, args ...any) {
-		trace = append(trace, fmt.Sprintf(format, args...))
-	}
+	var stderr bytes.Buffer
+	l := &logger{stderr: &stderr, debug: true}
 
-	if err := handleURL(rules, "https://github.com/a", logf); err != nil {
+	if err := handleURL(rules, "https://github.com/a", l); err != nil {
 		t.Fatalf("handleURL failed: %v", err)
 	}
 
-	joined := strings.Join(trace, "\n")
+	joined := stderr.String()
 	for _, want := range []string{
 		`url: https://github.com/a -> scheme="https" host="github.com" path="/a"`,
 		`rule "other" (MatchHostname('gitlab.com')): no match`,
@@ -285,11 +284,12 @@ rule work {
 	}
 
 	// Without a logger, nothing is reported (silent success).
+	stderr.Reset()
 	if err := handleURL(rules, "https://github.com/b", nil); err != nil {
 		t.Fatalf("handleURL failed: %v", err)
 	}
-	if len(trace) != 5 {
-		t.Errorf("nil logger should produce no trace output, got %d lines", len(trace))
+	if stderr.Len() != 0 {
+		t.Errorf("nil logger should produce no trace output, got:\n%s", stderr.String())
 	}
 }
 

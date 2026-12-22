@@ -10,10 +10,6 @@ import (
 	"strings"
 )
 
-// Logger prints debug information. A nil Logger means "no logging";
-// functions that accept one must treat nil as a no-op.
-type Logger func(format string, args ...any)
-
 // MatchFunc is a signature for a function to match a URL
 type MatchFunc func(url.URL) bool
 
@@ -36,27 +32,25 @@ func (r BrowserRule) Launch(dest url.URL) error {
 	return r.launch(dest, nil)
 }
 
-// launch runs the browser command with the URL appended. With a Logger set
-// (debug mode), the command line is logged and the process is waited on so
-// an instantly-failing command is visible; otherwise the browser is launched
+// launch runs the browser command with the URL appended. When debug tracing
+// is on, the command line is logged and the process is waited on so an
+// instantly-failing command is visible; otherwise the browser is launched
 // fire-and-forget, which is what a default-browser handler wants.
-func (r BrowserRule) launch(dest url.URL, logf Logger) error {
+func (r BrowserRule) launch(dest url.URL, l *logger) error {
 	args := append(slices.Clone(r.args), "--", dest.String())
 	cmd := exec.Command(r.command, args...)
 
-	if logf != nil {
-		logf("executing: %s %s", r.command, strings.Join(args, " "))
-	}
+	l.debugf("executing: %s %s", r.command, strings.Join(args, " "))
 
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("rule %q: failed to launch %q: %w", r.name, r.command, err)
 	}
 
-	if logf != nil {
+	if l.debugEnabled() {
 		if err := cmd.Wait(); err != nil {
-			logf("exit: %v", err)
+			l.debugf("exit: %v", err)
 		} else {
-			logf("exit: ok")
+			l.debugf("exit: ok")
 		}
 	}
 
@@ -68,7 +62,7 @@ func defaultBrowser(dest url.URL) bool {
 	return true
 }
 
-func handleURL(browserRules []BrowserRule, urlString string, logf Logger) error {
+func handleURL(browserRules []BrowserRule, urlString string, l *logger) error {
 	dest, err := url.Parse(urlString)
 	if err != nil {
 		return fmt.Errorf("failed to parse url: %s, %w", urlString, err)
@@ -81,22 +75,18 @@ func handleURL(browserRules []BrowserRule, urlString string, logf Logger) error 
 		return fmt.Errorf("url %q has no scheme or hostname", urlString)
 	}
 
-	if logf != nil {
-		logf("url: %s -> scheme=%q host=%q path=%q", dest.String(), dest.Scheme, dest.Hostname(), dest.Path)
-	}
+	l.debugf("url: %s -> scheme=%q host=%q path=%q", dest.String(), dest.Scheme, dest.Hostname(), dest.Path)
 
 	// Rules are evaluated in order; the first match wins.
 	for _, rule := range browserRules {
 		matched := rule.IsMatched(*dest)
-		if logf != nil {
-			verdict := "no match"
-			if matched {
-				verdict = "match"
-			}
-			logf("rule %q (%s): %s", rule.name, rule.matchExpr, verdict)
-		}
+		verdict := "no match"
 		if matched {
-			return rule.launch(*dest, logf)
+			verdict = "match"
+		}
+		l.debugf("rule %q (%s): %s", rule.name, rule.matchExpr, verdict)
+		if matched {
+			return rule.launch(*dest, l)
 		}
 	}
 
@@ -104,39 +94,51 @@ func handleURL(browserRules []BrowserRule, urlString string, logf Logger) error 
 	return nil
 }
 
-// fatalf prints a user-facing error to stderr and exits non-zero without a
-// stack trace. Reserve panic for programming errors; everything a user can
-// act on (bad config, bad URL, missing browser) is a clean message.
-func fatalf(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "browser-ruler: "+format+"\n", args...)
+// fatalf logs a user-facing error (to stderr and the log file) and exits
+// non-zero without a stack trace. Reserve panic for programming errors;
+// everything a user can act on (bad config, bad URL, missing browser) is a
+// clean message.
+func fatalf(l *logger, format string, args ...any) {
+	l.errorf("browser-ruler: "+format, args...)
 	os.Exit(1)
 }
 
 func main() {
 	configPath := flag.String("config", "", "Path to config file, otherwise it will default to $XDG_CONFIG_HOME/browser-ruler/config.hcl or $HOME/.browser-ruler.hcl")
-	debug := flag.Bool("debug", false, "print rule matching and launched commands to stderr, and wait for each browser command to exit")
+	debug := flag.Bool("debug", false, "print rule matching and launched commands, and wait for each browser command to exit; debug = true in the config enables this too")
+	logToFile := flag.Bool("log", false, "in addition to stderr, write messages to the log file in the user state directory ($XDG_STATE_HOME/browser-ruler/browser-ruler.log; the previous run is kept as .log.1); intended for desktop launches where stderr is not visible")
 	flag.Parse()
 
-	var logf Logger
-	if *debug {
-		logf = func(format string, args ...any) {
-			fmt.Fprintf(os.Stderr, "[debug] "+format+"\n", args...)
+	l := &logger{stderr: os.Stderr, debug: *debug}
+	if *logToFile {
+		f, err := openLogFile()
+		if err != nil {
+			// File logging is best-effort: a failure to open the log
+			// should not stop URLs from being opened.
+			fmt.Fprintf(os.Stderr, "browser-ruler: warning: file logging disabled: %v\n", err)
+		} else {
+			defer func() { _ = f.Close() }()
+			l.file = f
 		}
 	}
+
+	// What was passed in matters when a desktop file hands us a mangled URL.
+	l.debugf("argv: %q", flag.Args())
 
 	// Read config path from option or find default
 	if *configPath == "" {
 		defaultConfigPath, err := DefaultConfigPath()
 		if err != nil {
-			fatalf("%v", err)
+			fatalf(l, "%v", err)
 		}
 		configPath = &defaultConfigPath
 	}
 
-	// Read rules from config path
-	browserRules, err := LoadConfig(*configPath, logf)
+	// Read rules from config path. LoadConfig enables debug tracing when the
+	// config sets debug = true.
+	browserRules, err := LoadConfig(*configPath, l)
 	if err != nil {
-		fatalf("%v", err)
+		fatalf(l, "%v", err)
 	}
 
 	// For each url, run the matcher. Every URL is processed even if earlier
@@ -144,8 +146,8 @@ func main() {
 	// reported individually and reflected in the exit status.
 	var failures int
 	for _, urlString := range flag.Args() {
-		if err := handleURL(browserRules, urlString, logf); err != nil {
-			fmt.Fprintf(os.Stderr, "browser-ruler: %v\n", err)
+		if err := handleURL(browserRules, urlString, l); err != nil {
+			l.errorf("browser-ruler: %v", err)
 			failures++
 		}
 	}

@@ -296,3 +296,136 @@ func TestSystemContinuesAfterBadURL(t *testing.T) {
 		t.Errorf("good URLs should still be opened, invocations = %v", got)
 	}
 }
+
+// With --log, messages are teed to the log file in the user state directory:
+// the debug trace, the argv, and error lines, all timestamped. The file is
+// written even when the run fails partway through.
+func TestSystemLogFile(t *testing.T) {
+	bin := buildBinary(t)
+
+	script, _ := fakeBrowser(t, "browser")
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.hcl")
+	cfg := fmt.Sprintf("default_browser_cmd = [%q]\n", script)
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	state := t.TempDir()
+	cmd := exec.Command(bin, "-log", "-debug", "-config", cfgPath, "https://example.com/logged", "example-bad")
+	cmd.Env = append(os.Environ(), "XDG_STATE_HOME="+state)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err == nil {
+		t.Error("expected non-zero exit for the bad URL")
+	}
+
+	data, err := os.ReadFile(filepath.Join(state, "browser-ruler", "browser-ruler.log"))
+	if err != nil {
+		t.Fatalf("log file not written: %v", err)
+	}
+	got := string(data)
+	for _, want := range []string{
+		"argv:",
+		"url: https://example.com/logged",
+		"executing: " + script + " -- https://example.com/logged",
+		`browser-ruler: url "example-bad" has no scheme or hostname`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("log file missing %q; got:\n%s", want, got)
+		}
+	}
+	if !timestampPattern.MatchString(got) {
+		t.Errorf("log lines should be timestamped; got:\n%s", got)
+	}
+
+	// The file is a tee: errors also reach stderr.
+	if !strings.Contains(stderr.String(), "no scheme or hostname") {
+		t.Errorf("errors should also go to stderr, got:\n%s", stderr.String())
+	}
+}
+
+// The log rotates on each launch: the newest run is always at the log path
+// and the previous run survives as .log.1 — no ever-growing history.
+func TestSystemLogFileRotatesOneBackup(t *testing.T) {
+	bin := buildBinary(t)
+
+	script, _ := fakeBrowser(t, "browser")
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.hcl")
+	cfg := fmt.Sprintf("default_browser_cmd = [%q]\n", script)
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	state := t.TempDir()
+	run := func(url string) {
+		t.Helper()
+		cmd := exec.Command(bin, "-log", "-debug", "-config", cfgPath, url)
+		cmd.Env = append(os.Environ(), "XDG_STATE_HOME="+state)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("browser-ruler failed: %v\n%s", err, out)
+		}
+	}
+	logPath := filepath.Join(state, "browser-ruler", "browser-ruler.log")
+
+	run("https://example.com/first")
+	if _, err := os.ReadFile(logPath + ".1"); err == nil {
+		t.Error("first run should not create a backup when no log exists yet")
+	}
+
+	run("https://example.com/second")
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("log file not written: %v", err)
+	}
+	if !strings.Contains(string(data), "https://example.com/second") {
+		t.Errorf("log file should describe the most recent run; got:\n%s", data)
+	}
+	if strings.Contains(string(data), "https://example.com/first") {
+		t.Errorf("log file should not contain the rotated-out run; got:\n%s", data)
+	}
+
+	prev, err := os.ReadFile(logPath + ".1")
+	if err != nil {
+		t.Fatalf("previous run's log not kept as .log.1: %v", err)
+	}
+	if !strings.Contains(string(prev), "https://example.com/first") {
+		t.Errorf(".log.1 should describe the previous run; got:\n%s", prev)
+	}
+}
+
+// A log file that cannot be opened (here: a regular file blocking the log
+// directory) must not stop URLs from being opened; the failure is a warning.
+func TestSystemLogFileFailureIsNonFatal(t *testing.T) {
+	bin := buildBinary(t)
+
+	script, log := fakeBrowser(t, "browser")
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.hcl")
+	cfg := fmt.Sprintf("default_browser_cmd = [%q]\n", script)
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	state := t.TempDir()
+	blocker := filepath.Join(state, "browser-ruler")
+	if err := os.WriteFile(blocker, []byte("not a directory"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(bin, "-log", "-config", cfgPath, "https://example.com/still-opened")
+	cmd.Env = append(os.Environ(), "XDG_STATE_HOME="+state)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("expected success despite log failure: %v\nstderr: %s", err, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "warning") {
+		t.Errorf("expected a warning about the unusable log file, got:\n%s", stderr.String())
+	}
+	if got := waitForLoggedURLs(t, log, 1); len(got) != 1 || got[0] != "https://example.com/still-opened" {
+		t.Errorf("browser invocations = %v, want the URL still opened", got)
+	}
+}

@@ -8,7 +8,7 @@ Tested on an Ubuntu and Pop_OS! system but should work on anything that supports
 
 When launched, configuration will be read first from the `-config` option, if provided, then from `$XDG_CONFIG_HOME/browser-ruler/config.hcl`, if found, and then from `$HOME/.browser-ruler.hcl`. If none of these are found, it will print an error to stderr and exit.
 
-A successful run is silent: nothing on stdout, nothing on stderr, exit status 0. Errors (unreadable config, invalid rules, unopenable URLs) are reported one per line to stderr with a non-zero exit status; when several URLs are given, all of them are processed even if some fail. Use `--debug` to see what was evaluated:
+A successful run is silent: nothing on stdout, nothing on stderr, exit status 0. Errors (unreadable config, invalid rules, unopenable URLs) are reported one per line to stderr with a non-zero exit status; when several URLs are given, all of them are processed even if some fail. Use `--debug` to see what was evaluated (`debug = true` in the config enables it too, for launches where flags can't be passed):
 
 ```
 browser-ruler --debug https://github.com/some/repo
@@ -20,10 +20,30 @@ browser-ruler --debug https://github.com/some/repo
 
 In debug mode the rule trace is printed to stderr for each URL (each rule's match/no-match verdict in order, stopping at the first match) along with the command being executed, and browser-ruler waits for each browser command to exit so its status is reported. Normal mode launches browsers fire-and-forget.
 
+### Logs
+
+When browser-ruler is launched from a desktop environment (as the default
+browser handler), stderr goes nowhere — a config typo or missing browser
+looks like a mysterious no-op. Run with `--log` and every message (errors
+always; the debug trace when debugging is enabled) is also written, with
+timestamps, to:
+
+    $XDG_STATE_HOME/browser-ruler/browser-ruler.log   (default: ~/.local/state/...)
+
+The log is rotated on each launch: the newest run is always in
+`browser-ruler.log` and the previous one is kept as `browser-ruler.log.1`.
+Failing to open or rotate the log is a warning, never a failure — URLs keep
+being opened. The bundled `browserRuler.desktop` already passes `--log`, so
+desktop launches log automatically; when debugging "links don't open"
+reports, this file is the first place to look. (For live monitoring across
+repeated launches use `tail -F`, which follows rotation; plain `tail -f`
+sticks to the renamed file.)
+
 Config files are in the HCL config language with a schema defined below.
 
 ```hcl
 default_browser_cmd = list(string)
+debug = bool   # optional; same as --debug
 
 rule [label] {
     browser_cmd = list(string)
@@ -159,5 +179,7 @@ Run `make test` (or plain `go test ./...`). Linting runs through [pre-commit](ht
 - `handleurl_test.go` — integration tests for `handleURL` and `BrowserRule`
   using fake browser shell scripts that log their arguments, so no real
   browser is launched.
+- `log_test.go` — unit tests for the log tee, timestamps, and the
+  debug-gated trace.
 - `system_test.go` — end-to-end tests that build the binary and exercise the
-  real CLI (flags, config discovery, routing).
+  real CLI (flags, config discovery, routing, `--log` file logging).

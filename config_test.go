@@ -135,6 +135,45 @@ func TestLoadConfigInvalidHCL(t *testing.T) {
 	}
 }
 
+// debug = true in the config opts into debug tracing (the --debug flag does
+// the same); when absent or false, the logger stays quiet.
+func TestLoadConfigDebugOption(t *testing.T) {
+	tests := []struct {
+		name  string
+		extra string
+		want  bool
+	}{
+		{"enabled", "debug = true\n", true},
+		{"explicitly disabled", "debug = false\n", false},
+		{"absent", "", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			cfgPath := writeTempFile(t, dir, "config.hcl", "default_browser_cmd = [\"true\"]\n"+tt.extra)
+
+			l := &logger{}
+			if _, err := LoadConfig(cfgPath, l); err != nil {
+				t.Fatalf("LoadConfig failed: %v", err)
+			}
+			if l.debugEnabled() != tt.want {
+				t.Errorf("debugEnabled() = %v, want %v", l.debugEnabled(), tt.want)
+			}
+		})
+	}
+
+	// A nil logger must survive a config that asks for debug.
+	dir := t.TempDir()
+	cfgPath := writeTempFile(t, dir, "config.hcl", "debug = true\ndefault_browser_cmd = [\"true\"]\n")
+	if err := callSafely(func() error {
+		_, err := LoadConfig(cfgPath, nil)
+		return err
+	}); err != nil {
+		t.Errorf("LoadConfig with nil logger and debug = true should work: %v", err)
+	}
+}
+
 // An empty browser_cmd (or default_browser_cmd) must produce a descriptive
 // error, not an index-out-of-range panic.
 func TestLoadConfigEmptyBrowserCommand(t *testing.T) {

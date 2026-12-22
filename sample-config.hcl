@@ -1,5 +1,10 @@
 default_browser_cmd = ["firefox"]
 
+# Optional: opt into debug tracing without the --debug flag (useful when
+# launched from a desktop environment). Same effect as --debug: the rule
+# trace is logged and browser-ruler waits for each browser command.
+# debug = true
+
 # The rule label doesn't matter
 rule "Flatpak Chromium" {
   # Command and args, like with default. Note that the matched URL is
