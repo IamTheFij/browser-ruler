@@ -63,7 +63,7 @@ MatchHostRegexp(...string) MatchFunc
 MatchRegexp(...string) MatchFunc
 // accepts any number of MatchFuncs and returns a new match function that matches against any of them
 MatchAny(...MatchFunc) MatchFunc
-// accepts a boolean and returns a match function that always returns it
+// accepts a boolean and returns a match function that always returns it. See writing funcs using expr below
 MatchFunc(bool) MatchFunc
 // returns a match function that never matches
 MatchNever MatchFunc
