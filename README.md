@@ -1,6 +1,6 @@
 # browser-ruler
 
-A small program that allows writing rules to determine which browser to lauch based on the URL
+A small program that allows writing rules to determine which browser to launch based on the URL
 
 Tested on an Ubuntu and Pop_OS! system but should work on anything that supports xdg
 
@@ -19,35 +19,70 @@ rule [label] {
 }
 ```
 
+Rules are evaluated in the order they appear in the config file, and the
+**first rule that matches wins**: its `browser_cmd` is launched and no later
+rules are tried. Put more specific rules above more general ones. If no rule
+matches, `default_browser_cmd` is used.
+
 To see some detailed samples, check out `sample-config.hcl`.
 
+### URL arguments
+
+For each matched URL, browser-ruler runs `browser_cmd` with the URL appended
+as the final argument, preceded by `--` as an argument separator, e.g.:
+
+```
+firefox -- https://example.com
+```
+
+Most browsers accept `--` (or ignore it), but this is not universal: if the
+program you configure does not handle `--`, it will likely receive it as a
+literal argument and misbehave. In that case, point `browser_cmd` at a small
+wrapper script that strips it, or pick a different invocation for that
+browser.
+
 ### Writing a MatchFunc
+
+> **v2 note:** match helpers are now exported methods on the match
+> environment. Config expressions use the exported names —
+> `MatchHostname(...)` instead of `matchHostname(...)` — and reference URL
+> variables as `Hostname`, `FullUrl`, and `URL`. v1 (lowercase) names are
+> rejected at config load with a compile error.
 
 The `match` expression in the config should be a `MatchFunc`. This can done by using any of the helper methods available:
 
 ```go
 // accepts any number of hostnames and returns a match function that matches the hostname against any of them
-matchHostname(...string) MatchFunc
+MatchHostname(...string) MatchFunc
+// accepts any number of domains and returns a match function that matches any subdomain of them
+// (the bare domains themselves do not match; combine with MatchHostname to include them)
+MatchSubdomains(...string) MatchFunc
 // accepts any number of regexps and returns a match function that matches the hostname against any of them
-matchHostRegexp(...string) MatchFunc
+MatchHostRegexp(...string) MatchFunc
 // accepts any number of regexps and returns a match function that matches the full url string against any of them
-matchRegexp(...string) MatchFunc
+MatchRegexp(...string) MatchFunc
 // accepts any number of MatchFuncs and returns a new match function that matches against any of them
-matchAny(...MatchFunc) MatchFunc
+MatchAny(...MatchFunc) MatchFunc
+// accepts a boolean and returns a match function that always returns it
+MatchFunc(bool) MatchFunc
+// returns a match function that never matches
+MatchNever MatchFunc
 ```
 
-If you want more flexibility, you can write your own using the [`expr`](https://github.com/antonmedv/expr) language. Generally, this language gives you the power to write an expression that evaluates to a boolean using exposed variables. Additonally, a helper exists to convert a `bool` value into a `MatchFunc`. For example:
+If you want more flexibility, you can write your own using the [`expr`](https://github.com/expr-lang/expr) language. Generally, this language gives you the power to write an expression that evaluates to a boolean using exposed variables. Additionally, a helper exists to convert a `bool` value into a `MatchFunc`. For example:
 
 ```
-MatchFunc(hostname endsWith "google.com")
+MatchFunc(Hostname endsWith "google.com")
 ```
 
-The following variables are avaiable for building custom match expressions.
+The following variables are available for building custom match expressions.
 
 ```
-hostname: the requested URL hostname
-fullUrl: the full string of the requested URL
-url: the Go url.URL struct requested URL
+Hostname: the requested URL hostname
+FullUrl: the full string of the requested URL
+URL: a pointer to the Go url.URL struct of the requested URL. Fields
+(Path, RawQuery, Fragment, Scheme, Host, ...) and methods (Hostname(), ...)
+are accessible through it.
 MatchFunc(bool) MatchFunc: constructs a match function from a bool value
 ```
 
@@ -86,7 +121,7 @@ default_browser_cmd = ["open", "-n", "-a", "Safari"]
 
 rule work {
     browser_cmd = ["open", "-n", "-a", "Firefox"]
-    match = "matchHostname('github.com')"
+    match = "MatchHostname('github.com')"
 }
 
 rule chrome {
@@ -98,6 +133,19 @@ rule chrome {
         "--args",
         "--profile-directory=Default"
     ]
-    match = "matchHostname('google.com')"
+    match = "MatchHostname('google.com')"
 }
 ```
+
+## Tests
+
+Run `make test` (or plain `go test ./...`). Linting runs through [pre-commit](https://pre-commit.com): install the hooks once with `make install-hooks`, then check everything with `make lint` (or just let the hooks run on commit). The suite has no external dependencies or fixtures:
+
+- `matchers_test.go`, `config_test.go` — unit tests for the match functions
+  and config loading, including error and edge cases (invalid expressions,
+  empty commands, schemeless handling).
+- `handleurl_test.go` — integration tests for `handleURL` and `BrowserRule`
+  using fake browser shell scripts that log their arguments, so no real
+  browser is launched.
+- `system_test.go` — end-to-end tests that build the binary and exercise the
+  real CLI (flags, config discovery, routing).

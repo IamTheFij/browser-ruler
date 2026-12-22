@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"net/url"
 	"os/exec"
-	"regexp"
+	"slices"
 )
 
 // MatchFunc is a signature for a function to match a URL
-type MatchFunc = func(url.URL) bool
+type MatchFunc func(url.URL) bool
 
 // A BrowserRule is a rule that will launch a browser, if matched
 type BrowserRule struct {
@@ -25,7 +25,9 @@ func (r BrowserRule) IsMatched(dest url.URL) bool {
 
 // Launch will launch the browser with the provided URL
 func (r BrowserRule) Launch(dest url.URL) error {
-	args := append(r.args, "--", dest.String())
+	// Clone before appending: a plain append could write into spare
+	// capacity shared with the original command slice.
+	args := append(slices.Clone(r.args), "--", dest.String())
 	cmd := exec.Command(r.command, args...)
 	return cmd.Start()
 }
@@ -38,72 +40,22 @@ func (r BrowserRule) MaybeLaunch(dest url.URL) (bool, error) {
 	return false, nil
 }
 
-func matchHostname(hostnames ...string) MatchFunc {
-	return func(dest url.URL) bool {
-		for _, host := range hostnames {
-			if host == dest.Hostname() {
-				return true
-			}
-		}
-		return false
-	}
-}
-
-func matchHostRegexp(hostRegexp ...string) MatchFunc {
-	matchers := []*regexp.Regexp{}
-	for _, s := range hostRegexp {
-		matchers = append(matchers, regexp.MustCompile(s))
-	}
-	return func(dest url.URL) bool {
-		for _, matcher := range matchers {
-			if matcher.MatchString(dest.Hostname()) {
-				return true
-			}
-		}
-		return false
-	}
-}
-
-func matchRegexp(urlRegexp ...string) MatchFunc {
-	matchers := []*regexp.Regexp{}
-	for _, s := range urlRegexp {
-		matchers = append(matchers, regexp.MustCompile(s))
-	}
-	return func(dest url.URL) bool {
-		for _, matcher := range matchers {
-			if matcher.MatchString(dest.String()) {
-				return true
-			}
-		}
-		return false
-	}
-}
-
-func matchAny(matchFuncs ...MatchFunc) MatchFunc {
-	return func(dest url.URL) bool {
-		for _, f := range matchFuncs {
-			if f(dest) {
-				return true
-			}
-		}
-		return false
-	}
-}
-
 // Always returns true
 func defaultBrowser(dest url.URL) bool {
 	return true
-}
-
-// Never returns true
-func matchNever(dest url.URL) bool {
-	return false
 }
 
 func handleURL(browserRules []BrowserRule, urlString string) error {
 	dest, err := url.Parse(urlString)
 	if err != nil {
 		return fmt.Errorf("failed to parse url: %s, %w", urlString, err)
+	}
+
+	// url.Parse is lenient: "example.com" parses fine but has no scheme or
+	// hostname, which would match nothing and silently do nothing. Reject it
+	// so the user learns their input was not handled.
+	if dest.Scheme == "" || dest.Hostname() == "" {
+		return fmt.Errorf("url %q has no scheme or hostname", urlString)
 	}
 
 	var matched bool

@@ -18,7 +18,11 @@ LSREGISTER = /System/Library/Frameworks/CoreServices.framework/Frameworks/Launch
 default: test
 
 .PHONY: test
-test: $(BIN)
+test:
+	go test ./...
+
+.PHONY: demo
+demo: $(BIN)
 	./$(BIN) -config ./sample-config.hcl https://duck.com/
 
 $(BIN): *.go
@@ -43,6 +47,10 @@ set-default:
 .PHONY: install-hooks
 install-hooks:
 	pre-commit install --install-hooks
+
+.PHONY: lint
+lint:
+	pre-commit run --all-files
 
 ifeq ($(UNAME_S),Darwin)
 
