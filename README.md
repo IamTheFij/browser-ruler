@@ -41,19 +41,6 @@ literal argument and misbehave. In that case, point `browser_cmd` at a small
 wrapper script that strips it, or pick a different invocation for that
 browser.
 
-## Tests
-
-Run `make test` (or plain `go test ./...`). Linting runs through [pre-commit](https://pre-commit.com): install the hooks once with `make install-hooks`, then check everything with `make lint` (or just let the hooks run on commit). The suite has no external dependencies or fixtures:
-
-- `matchers_test.go`, `config_test.go` — unit tests for the match functions
-  and config loading, including error and edge cases (invalid expressions,
-  empty commands, schemeless handling).
-- `handleurl_test.go` — integration tests for `handleURL` and `BrowserRule`
-  using fake browser shell scripts that log their arguments, so no real
-  browser is launched.
-- `system_test.go` — end-to-end tests that build the binary and exercise the
-  real CLI (flags, config discovery, routing).
-
 ### Writing a MatchFunc
 
 > **v2 note:** match helpers are now exported methods on the match
@@ -149,3 +136,16 @@ rule chrome {
     match = "MatchHostname('google.com')"
 }
 ```
+
+## Tests
+
+Run `make test` (or plain `go test ./...`). Linting runs through [pre-commit](https://pre-commit.com): install the hooks once with `make install-hooks`, then check everything with `make lint` (or just let the hooks run on commit). The suite has no external dependencies or fixtures:
+
+- `matchers_test.go`, `config_test.go` — unit tests for the match functions
+  and config loading, including error and edge cases (invalid expressions,
+  empty commands, schemeless handling).
+- `handleurl_test.go` — integration tests for `handleURL` and `BrowserRule`
+  using fake browser shell scripts that log their arguments, so no real
+  browser is launched.
+- `system_test.go` — end-to-end tests that build the binary and exercise the
+  real CLI (flags, config discovery, routing).
